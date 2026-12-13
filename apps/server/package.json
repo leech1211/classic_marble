@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "start": "tsx src/index.ts"
+    "start": "tsx src/index.ts",
+    "smoke": "tsx src/smoke.ts"
   },
   "dependencies": {
     "@classic-marble/rules": "*",
@@ -14,6 +15,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "colyseus.js": "^0.16.22",
     "tsx": "^4.19.0"
   }
 }
