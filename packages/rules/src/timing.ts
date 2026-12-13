@@ -3,8 +3,8 @@
 import type { GameEvent } from './types';
 
 export const TIMING = {
-  diceMs: 450,
-  stepMs: 110,
+  diceMs: 900,
+  stepMs: 170,
   teleportMs: 300,
   /** 포츈카드를 보여 주는 시간 */
   cardMs: 1400,

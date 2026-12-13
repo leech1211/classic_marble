@@ -1,11 +1,30 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { assetValue, CARDS, formatMoney, ownedTiles } from '@classic-marble/rules';
 import { Board } from './Board';
+import { webglAvailable } from './three/webgl';
+
+const Board3D = lazy(() => import('./three/Board3D'));
 import { ActionPanel, selectableTiles, tileAction } from './ActionPanel';
 import { colorOf } from './players';
 import type { GameController } from './anim';
 
 const DICE_FACES = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+const VIEW_KEY = 'cm-view';
+const CAN_3D = webglAvailable();
+
+/** 2D/3D 보기 (브라우저에 기억, WebGL이 안 되면 2D) */
+function useView(): ['2d' | '3d', () => void] {
+  const [view, setView] = useState<'2d' | '3d'>(() =>
+    CAN_3D && localStorage.getItem(VIEW_KEY) !== '2d' ? '3d' : '2d',
+  );
+  const toggle = () =>
+    setView((v) => {
+      const next = v === '3d' || !CAN_3D ? '2d' : '3d';
+      localStorage.setItem(VIEW_KEY, next);
+      return next;
+    });
+  return [view, toggle];
+}
 
 interface Props {
   ctl: GameController;
@@ -30,23 +49,18 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
   const current = state.players[state.current]!;
   const selectable = canAct ? selectableTiles(state) : undefined;
   const secs = useCountdown(busy ? null : deadline);
+  const [view, toggleView] = useView();
+  const onSelect = (tile: number) => {
+    const a = tileAction(state, tile);
+    if (a) act(a);
+  };
 
   const logRef = useRef<HTMLOListElement>(null);
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
   }, [log]);
 
-  return (
-    <div className="game">
-      <Board
-        state={state}
-        tokens={tokens}
-        selectable={selectable}
-        onSelect={(tile) => {
-          const a = tileAction(state, tile);
-          if (a) act(a);
-        }}
-      >
+  const center = (
         <div className="center">
           <p className="center__turn">
             {state.turn} / {state.config.maxTurns ?? '∞'}턴 ·{' '}
@@ -62,9 +76,13 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
               <span className={`timer${secs <= 5 ? ' timer--low' : ''}`}> ⏱ {secs}</span>
             )}
           </p>
-          <p className={`dice${busy ? ' dice--rolling' : ''}`}>
-            {dice ? `${DICE_FACES[dice[0]]} ${DICE_FACES[dice[1]]}` : '🎲'}
-          </p>
+          {view === '2d' ? (
+            <p className={`dice${busy ? ' dice--rolling' : ''}`}>
+              {dice ? `${DICE_FACES[dice[0]]} ${DICE_FACES[dice[1]]}` : '🎲'}
+            </p>
+          ) : (
+            dice && !busy && <p className="dice-sum">🎲 {dice[0]} + {dice[1]} = {dice[0] + dice[1]}{dice[0] === dice[1] && ' 더블!'}</p>
+          )}
           <ActionPanel
             state={state}
             canAct={canAct}
@@ -81,7 +99,21 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
             </div>
           )}
         </div>
-      </Board>
+  );
+
+  return (
+    <div className="game">
+      {view === '3d' ? (
+        <Suspense fallback={<div className="board board3d board3d--loading">3D 보드 불러오는 중…</div>}>
+          <Board3D state={state} tokens={tokens} selectable={selectable} onSelect={onSelect} dice={dice}>
+            {center}
+          </Board3D>
+        </Suspense>
+      ) : (
+        <Board state={state} tokens={tokens} selectable={selectable} onSelect={onSelect}>
+          {center}
+        </Board>
+      )}
 
       <aside className="side">
         {header}
@@ -116,6 +148,9 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
             <li key={l.id} className={l.turnStart ? 'log__turn' : ''}>{l.text}</li>
           ))}
         </ol>
+        {CAN_3D && (
+          <button className="ghost small" onClick={toggleView}>{view === '3d' ? '2D 보드로 보기' : '3D 보드로 보기'}</button>
+        )}
         <button className="ghost small" onClick={() => confirm('게임에서 나갈까요?') && onExit()}>
           나가기
         </button>
