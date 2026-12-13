@@ -1,7 +1,7 @@
 import { describeEvent, TIMING, type CardId, type GameEvent, type GameState } from '@classic-marble/rules';
 import { eventSound } from './audio/events';
 import { play } from './audio/sfx';
-import { emitMoney, type MoneyFx } from './hud/fx';
+import { emitBanner, emitMoney, type MoneyFx } from './hud/fx';
 
 export interface LogLine {
   id: number;
@@ -61,10 +61,13 @@ export async function playEvents(
     eventSound(e, after, sinks.isMine ?? (() => false));
     const money = moneyOf(e, after.config.startMoney);
     if (money) emitMoney(money);
+    if (e.type === 'olympic') emitBanner({ kind: 'olympic', multiplier: e.multiplier });
 
     if (e.type === 'dice') {
       sinks.setDice(e.dice);
-      await sleep(TIMING.diceMs);
+      await sleep(TIMING.diceMs * 0.75);
+      emitBanner({ kind: 'dice', sum: e.dice[0] + e.dice[1], double: e.double });
+      await sleep(TIMING.diceMs * 0.25);
     } else if (e.type === 'move') {
       const i = indexOf(e.player);
       const n = base.board.length;

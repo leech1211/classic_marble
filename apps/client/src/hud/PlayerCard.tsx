@@ -52,9 +52,6 @@ export function PlayerCard({ state, index, rank, corner, me, bot, secs }: Props)
     };
   }, [p.cash]);
 
-  // 현금 지폐 다발: 시작 자금 대비 0~8묶음
-  const stacks = Math.max(0, Math.min(8, Math.ceil((p.cash / Math.max(1, state.config.startMoney)) * 3)));
-
   return (
     <div
       data-pid={p.id}
@@ -63,33 +60,31 @@ export function PlayerCard({ state, index, rank, corner, me, bot, secs }: Props)
     >
       <div className="pcard__face">
         <span className="pcard__initial">{bot ? '🤖' : [...p.name][0]}</span>
-        <span className="pcard__rank">{p.bankrupt ? '파산' : `${rank}위`}</span>
+        {active && secs !== null && <span className="pcard__secs">{secs}</span>}
       </div>
       <div className="pcard__body">
         <div className="pcard__name">
           {p.name}
-          {me && <small> 나</small>}
-          {active && <span className="pcard__turn">{secs !== null ? `⏱ ${secs}` : '차례'}</span>}
+          {me && <small> (나)</small>}
+          <span className="pcard__status">
+            {p.islandTurns > 0 && <span title="무인도">🏝️</span>}
+            {p.travelPending && <span title="세계여행 대기">✈️</span>}
+            {p.cards.map((c, k) => (
+              <span key={k} title={`${CARDS[c].name}: ${CARDS[c].desc}`}>{CARDS[c].icon}</span>
+            ))}
+          </span>
         </div>
         <div className="pcard__money">
           <span>총자산</span>
           <b>{formatMoney(Math.round(assets))}</b>
         </div>
         <div className="pcard__money pcard__money--cash">
-          <span className="pcard__stack" title="현금">
-            {Array.from({ length: stacks }, (_, k) => (
-              <i key={k} style={{ bottom: k * 2.5 }} />
-            ))}
-          </span>
+          <span>보유현금</span>
           <b>{formatMoney(Math.round(cash))}</b>
         </div>
-        <div className="pcard__status">
-          {p.islandTurns > 0 && <span title="무인도">🏝️{p.islandTurns}</span>}
-          {p.travelPending && <span title="세계여행 대기">✈️</span>}
-          {p.cards.map((c, k) => (
-            <span key={k} title={`${CARDS[c].name}: ${CARDS[c].desc}`}>{CARDS[c].icon}</span>
-          ))}
-        </div>
+      </div>
+      <div className="pcard__rank">
+        {p.bankrupt ? <small>파산</small> : <>{rank}<small>위</small></>}
       </div>
       {deltas.map((d) => (
         <span key={d.id} className={`pcard__delta ${d.amount > 0 ? 'plus' : 'minus'}`}>

@@ -5,6 +5,8 @@ import { epidemicActive, formatMoney, olympicMultiplier, type GameState } from '
 import { colorOf } from '../players';
 import { Building, Tile3D, Token3D } from './Pieces';
 import { Dice3D } from './Dice3D';
+import { CashStacks } from './CashStacks';
+import type { Corner } from '../hud/PlayerCard';
 import { preloadModels } from './models';
 import { VIEW_DIR } from './layout';
 import type { TileLook } from './tileTexture';
@@ -17,6 +19,8 @@ interface Props {
   selectable?: Set<number>;
   onSelect?: (tile: number) => void;
   dice: [number, number] | null;
+  /** 플레이어별 화면 귀퉁이 (지폐 더미 자리) */
+  corners: Corner[];
 }
 
 const FOV = 30;
@@ -66,9 +70,9 @@ function useLogoTexture(fontVersion: number) {
     ctx.textBaseline = 'middle';
     ctx.font = `900 150px 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif`;
     ctx.lineWidth = 14;
-    ctx.strokeStyle = '#8a5f34';
+    ctx.strokeStyle = '#6f6b66';
     ctx.strokeText('클래식마블', 512, 128);
-    ctx.fillStyle = '#e9c89a';
+    ctx.fillStyle = '#b5b1ac';
     ctx.fillText('클래식마블', 512, 128);
     const t = new CanvasTexture(c);
     t.colorSpace = SRGBColorSpace;
@@ -78,7 +82,7 @@ function useLogoTexture(fontVersion: number) {
   return tex;
 }
 
-function Scene({ state, tokens, selectable, onSelect, dice, fontVersion }: Props & { fontVersion: number }) {
+function Scene({ state, tokens, selectable, onSelect, dice, corners, fontVersion }: Props & { fontVersion: number }) {
   const ownerIndex = (id: string | null) => (id ? state.players.findIndex((p) => p.id === id) : -1);
   const n = state.board.length;
   const logo = useLogoTexture(fontVersion);
@@ -92,29 +96,36 @@ function Scene({ state, tokens, selectable, onSelect, dice, fontVersion }: Props
         intensity={1.8}
         castShadow
         shadow-mapSize={[1024, 1024]}
-        shadow-camera-left={-7}
-        shadow-camera-right={7}
-        shadow-camera-top={7}
-        shadow-camera-bottom={-7}
+        shadow-camera-left={-9}
+        shadow-camera-right={9}
+        shadow-camera-top={9}
+        shadow-camera-bottom={-9}
         shadow-bias={-0.0008}
       />
 
-      {/* 판: 짙은 나무 테두리 + 금색 선 + 따뜻한 가운데 판 */}
-      <mesh position={[0, -0.2, 0]} receiveShadow>
-        <boxGeometry args={[BOARD + 0.5, 0.4, BOARD + 0.5]} />
-        <meshStandardMaterial color="#5a3820" roughness={0.8} />
+      {/* 탁자 + 나무 판 테두리 + 회색 가운데 판 */}
+      <mesh position={[0, -0.401, 0]} rotation-x={-Math.PI / 2} receiveShadow>
+        <planeGeometry args={[80, 80]} />
+        <meshStandardMaterial color="#6e4a2c" roughness={0.9} />
       </mesh>
-      <mesh position={[0, -0.01, 0]} receiveShadow>
-        <boxGeometry args={[BOARD + 0.1, 0.02, BOARD + 0.1]} />
-        <meshStandardMaterial color="#d9a441" roughness={0.5} metalness={0.2} />
+      <mesh position={[0, -0.2, 0]} receiveShadow castShadow>
+        <boxGeometry args={[BOARD + 0.5, 0.4, BOARD + 0.5]} />
+        <meshStandardMaterial color="#8a5a32" roughness={0.7} />
       </mesh>
       <mesh position={[0, 0.005, 0]} receiveShadow>
         <boxGeometry args={[6.95, 0.01, 6.95]} />
-        <meshStandardMaterial color="#b98a5c" roughness={0.95} />
+        <meshStandardMaterial color="#8f8c88" roughness={0.95} />
       </mesh>
+      <mesh position={[0, -0.05, 0]}>
+        <boxGeometry args={[7.1, 0.1, 7.1]} />
+        <meshStandardMaterial color="#6a4426" roughness={0.8} />
+      </mesh>
+      <group position={[0, -0.4, 0]}>
+        <CashStacks cash={state.players.map((p) => (p.bankrupt ? 0 : p.cash))} corners={corners} unit={state.config.startMoney / 18} />
+      </group>
       <mesh position={[0, 0.012, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 4]}>
         <planeGeometry args={[5.2, 1.3]} />
-        <meshStandardMaterial map={logo} transparent opacity={0.4} roughness={1} depthWrite={false} />
+        <meshStandardMaterial map={logo} transparent opacity={0.75} roughness={1} depthWrite={false} />
       </mesh>
 
       {state.board.map((t) => {

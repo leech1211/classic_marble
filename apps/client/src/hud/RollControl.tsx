@@ -1,7 +1,7 @@
 // 굴리기 버튼: 꾹 누르면 반원 게이지가 2 ↔ 12를 오가고, 손을 떼는 순간 값으로 굴린다.
 // 짧게 누르면 그냥 굴림. 홀/짝을 고르면 합이 그 홀짝으로 나온다(홀이면 더블 없음).
 import { useEffect, useRef, useState } from 'react';
-import { gaugeTarget, type Parity } from '@classic-marble/rules';
+import type { Parity } from '@classic-marble/rules';
 
 interface Props {
   control: boolean;
@@ -94,19 +94,21 @@ export function RollControl({ control, onRoll }: Props) {
 
   if (!control) return <div className="roll">{button}</div>;
 
-  const target = power === null ? null : gaugeTarget(power);
   return (
     <div className="roll">
       <svg className="roll__gauge" viewBox="0 0 240 124" aria-hidden>
         <path d={arcPath(1)} className="roll__track" />
         {power !== null && power > 0.001 && <path d={arcPath(power)} className="roll__fill" />}
-        {Array.from({ length: 11 }, (_, k) => {
-          const [x, y] = arcPoint(k / 10, R - 24);
-          return (
-            <text key={k} x={x} y={y} className={`roll__num${target === k + 2 ? ' on' : ''}`}>
-              {k + 2}
-            </text>
-          );
+        <defs>
+          <linearGradient id="rollFill" x1="0" x2="1">
+            <stop offset="0" stopColor="#d63fd0" />
+            <stop offset="1" stopColor="#ff9be8" />
+          </linearGradient>
+        </defs>
+        {[1 / 3, 2 / 3].map((v) => {
+          const [x0, y0] = arcPoint(v, R - 12);
+          const [x1, y1] = arcPoint(v, R + 12);
+          return <line key={v} x1={x0} y1={y0} x2={x1} y2={y1} className="roll__tick" />;
         })}
         {power !== null && (() => {
           const [x, y] = arcPoint(power);
@@ -130,7 +132,6 @@ export function RollControl({ control, onRoll }: Props) {
           짝
         </button>
       </div>
-      <p className="roll__hint">{target !== null ? `노리는 합 ${target}` : '꾹 눌러 게이지 · 짧게 누르면 그냥 굴림'}</p>
     </div>
   );
 }

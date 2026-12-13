@@ -24,3 +24,17 @@ export function emitMoney(fx: MoneyFx): void {
   if (fx.amount <= 0) return;
   for (const fn of listeners) fn(fx);
 }
+
+/** 큰 글씨 알림: 주사위 합(말풍선), 올림픽 개최 */
+export type BannerFx = { kind: 'dice'; sum: number; double: boolean } | { kind: 'olympic'; multiplier: number };
+type BannerListener = (fx: BannerFx) => void;
+const bannerListeners = new Set<BannerListener>();
+
+export function onBanner(fn: BannerListener): () => void {
+  bannerListeners.add(fn);
+  return () => bannerListeners.delete(fn);
+}
+
+export function emitBanner(fx: BannerFx): void {
+  for (const fn of bannerListeners) fn(fx);
+}

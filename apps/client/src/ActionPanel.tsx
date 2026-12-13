@@ -14,6 +14,7 @@ import {
   type Level,
 } from '@classic-marble/rules';
 import { RollControl } from './hud/RollControl';
+import { BuyDialog } from './hud/BuyDialog';
 
 interface Props {
   state: GameState;
@@ -44,7 +45,7 @@ export function ActionPanel({ state, canAct, waitingText, act, gameOverAction }:
     );
   }
 
-  if (!canAct) return <div className="panel"><p className="panel__sub">{waitingText ?? '…'}</p></div>;
+  if (!canAct) return null;
 
   switch (ph.kind) {
     case 'awaitRoll': {
@@ -75,35 +76,18 @@ export function ActionPanel({ state, canAct, waitingText, act, gameOverAction }:
       );
 
     case 'awaitBuy':
-    case 'awaitBuild': {
-      const tile = s.board[ph.tile]!;
-      const from = ph.kind === 'awaitBuy' ? -1 : s.tiles[ph.tile]!.level;
-      const levels = Array.from({ length: ph.maxLevel - from }, (_, k) => (from + 1 + k) as Level);
+    case 'awaitBuild':
       return (
-        <div className="panel">
-          <p className="panel__title">{tile.name} {ph.kind === 'awaitBuy' ? '구매' : '건설'}</p>
-          <p className="panel__sub">보유 {m(p.cash)}</p>
-          <div className="choices">
-            {levels.map((lv) => {
-              const cost = buildCost(s, ph.tile, from, lv);
-              const label = tile.kind === 'tourist' ? '관광지' : lv === 0 ? '땅문서' : `${LEVEL_NAMES[lv]}까지`;
-              return (
-                <button
-                  key={lv}
-                  className="choice"
-                  disabled={p.cash < cost}
-                  onClick={() => act(ph.kind === 'awaitBuy' ? { type: 'BUY', level: lv } : { type: 'BUILD', level: lv })}
-                >
-                  <b>{label}</b>
-                  <span>{m(cost)}</span>
-                </button>
-              );
-            })}
-          </div>
-          {skip()}
-        </div>
+        <BuyDialog
+          key={`${ph.kind}-${ph.tile}`}
+          state={s}
+          tile={ph.tile}
+          from={ph.kind === 'awaitBuy' ? -1 : s.tiles[ph.tile]!.level}
+          maxLevel={ph.maxLevel}
+          buy={ph.kind === 'awaitBuy'}
+          act={act}
+        />
       );
-    }
 
     case 'awaitTakeover':
       return (

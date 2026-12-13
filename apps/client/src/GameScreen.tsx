@@ -8,6 +8,7 @@ import { ActionPanel, selectableTiles, tileAction } from './ActionPanel';
 import { cornerOf, PlayerCard, ranks } from './hud/PlayerCard';
 import { Celebration } from './hud/Celebration';
 import { MoneyLayer } from './hud/MoneyLayer';
+import { Banners } from './hud/Banners';
 import { goLandscape, RotateHint } from './hud/Landscape';
 import type { GameController } from './anim';
 
@@ -37,6 +38,19 @@ interface Props {
   /** 게임이 끝났을 때 버튼 (없으면 새 게임 = onExit) */
   gameOverAction?: { label: string; onClick: () => void } | null;
   header?: React.ReactNode;
+}
+
+/** 게임 시작부터 흐른 시간 mm:ss (끝나면 멈춤) */
+function useElapsed(stop: boolean): string {
+  const start = useRef(Date.now());
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (stop) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [stop]);
+  const sec = Math.floor((now - start.current) / 1000);
+  return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 }
 
 function useCountdown(deadline: number | null): number | null {
@@ -87,7 +101,8 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
 
   const myIndex = Math.max(0, state.players.findIndex((p) => p.id === myId));
   const rank = ranks(state);
-  const lastLine = log[log.length - 1]?.text;
+  const corners = state.players.map((_, i) => cornerOf(i, myIndex, state.players.length));
+  const elapsed = useElapsed(over);
 
   return (
     <div className={`game game--${view}`}>
@@ -95,7 +110,7 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
         <div className="stage__board">
           {view === '3d' ? (
             <Suspense fallback={<div className="board3d board3d--loading">3D 보드 불러오는 중…</div>}>
-              <Board3D state={state} tokens={tokens} selectable={selectable} onSelect={onSelect} dice={dice} />
+              <Board3D state={state} tokens={tokens} selectable={selectable} onSelect={onSelect} dice={dice} corners={corners} />
             </Suspense>
           ) : (
             <Board state={state} tokens={tokens} selectable={selectable} onSelect={onSelect}>
@@ -112,7 +127,7 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
             state={state}
             index={i}
             rank={rank[i]!}
-            corner={cornerOf(i, myIndex, state.players.length)}
+            corner={corners[i]!}
             me={myId === p.id}
             bot={isBot(p.id)}
             secs={i === state.current ? secs : null}
@@ -122,22 +137,16 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
         <div className="overlay">
         <div className="plaque">
           <div className="plaque__turn">
-            턴 <b>{state.turn}</b> / {state.config.maxTurns ?? '∞'}
+            <span>시간</span> <b>{elapsed}</b> <span>턴</span> <b>{state.turn}</b>
           </div>
-          <div className="plaque__pot" title="국세청 적립금">💰 {formatMoney(state.taxPot)}</div>
+          <div className="plaque__pot" title="국세청 적립금">{formatMoney(state.taxPot)}</div>
         </div>
 
         <div className="hud-center">
-          {dice && !busy && view === '3d' && (
-            <p className="dice-sum">
-              {dice[0]} + {dice[1]} = <b>{dice[0] + dice[1]}</b>
-              {dice[0] === dice[1] && <span className="dice-sum__double"> 더블!</span>}
-            </p>
-          )}
           <ActionPanel
             state={state}
             canAct={canAct}
-            waitingText={busy ? lastLine ?? '…' : waitingText}
+            waitingText={waitingText}
             act={act}
             gameOverAction={gameOverAction === undefined ? { label: '새 게임', onClick: onExit } : gameOverAction}
           />
@@ -154,13 +163,7 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
         </div>
 
         <div className="tools">
-          <button className="tool" title="진행 기록" aria-pressed={logOpen} onClick={() => setLogOpen((v) => !v)}>📜</button>
-          {CAN_3D && (
-            <button className="tool" title={view === '3d' ? '2D 보드로 보기' : '3D 보드로 보기'} onClick={toggleView}>
-              {view === '3d' ? '2D' : '3D'}
-            </button>
-          )}
-          <button className="tool" title="나가기" onClick={() => confirm('게임에서 나갈까요?') && onExit()}>⏏</button>
+          <button className="tool" title="메뉴" aria-pressed={logOpen} onClick={() => setLogOpen((v) => !v)}>⚙</button>
         </div>
 
         {logOpen && (
@@ -172,9 +175,16 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
               ))}
             </ol>
             <SoundControls />
+            <div className="drawer__row">
+              {CAN_3D && (
+                <button className="ghost small" onClick={toggleView}>{view === '3d' ? '2D 보드로' : '3D 보드로'}</button>
+              )}
+              <button className="ghost small" onClick={() => confirm('게임에서 나갈까요?') && onExit()}>나가기</button>
+            </div>
           </aside>
         )}
 
+        <Banners />
         <MoneyLayer />
         <Celebration state={state} />
         <RotateHint />
