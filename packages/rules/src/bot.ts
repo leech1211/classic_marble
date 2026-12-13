@@ -80,6 +80,18 @@ export function botAction(s: GameState): Action {
   }
 }
 
+/** 턴 제한 시간이 지났을 때 대신 하는 행동: 주사위는 굴리고, 선택은 건너뛰고, 빚은 봇처럼 매각 */
+export function timeoutAction(s: GameState): Action {
+  switch (s.phase.kind) {
+    case 'awaitRoll':
+      return { type: 'ROLL' };
+    case 'awaitSell':
+      return botAction(s);
+    default:
+      return { type: 'SKIP' };
+  }
+}
+
 export interface SimResult {
   state: GameState;
   events: GameEvent[];
