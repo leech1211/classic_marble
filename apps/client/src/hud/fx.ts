@@ -26,7 +26,15 @@ export function emitMoney(fx: MoneyFx): void {
 }
 
 /** 큰 글씨 알림: 주사위 합(말풍선), 올림픽 개최 */
-export type BannerFx = { kind: 'dice'; sum: number; double: boolean } | { kind: 'olympic'; multiplier: number };
+export type BannerFx =
+  | { kind: 'dice'; sum: number; double: boolean }
+  | { kind: 'olympic'; multiplier: number }
+  | { kind: 'salary'; amount: number }
+  | { kind: 'travelReady' }
+  | { kind: 'travel'; to: string }
+  | { kind: 'island' }
+  | { kind: 'tax'; amount: number }
+  | { kind: 'landmark'; city: string };
 type BannerListener = (fx: BannerFx) => void;
 const bannerListeners = new Set<BannerListener>();
 
@@ -37,4 +45,19 @@ export function onBanner(fn: BannerListener): () => void {
 
 export function emitBanner(fx: BannerFx): void {
   for (const fn of bannerListeners) fn(fx);
+}
+
+/** 보드 칸 위 빛기둥 (올림픽 개최지·여행 도착지·랜드마크) */
+export interface TileFx {
+  tile: number;
+  color: string;
+}
+type TileListener = (fx: TileFx) => void;
+const tileListeners = new Set<TileListener>();
+export function onTileFx(fn: TileListener): () => void {
+  tileListeners.add(fn);
+  return () => tileListeners.delete(fn);
+}
+export function emitTileFx(fx: TileFx): void {
+  for (const fn of tileListeners) fn(fx);
 }

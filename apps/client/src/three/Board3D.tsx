@@ -6,6 +6,7 @@ import { colorOf } from '../players';
 import { Building, Tile3D, Token3D } from './Pieces';
 import { Dice3D } from './Dice3D';
 import { CashStacks } from './CashStacks';
+import { TileBeams } from './TileBeams';
 import type { Corner } from '../hud/PlayerCard';
 import { preloadModels } from './models';
 import { VIEW_DIR } from './layout';
@@ -18,6 +19,8 @@ interface Props {
   tokens: number[];
   selectable?: Set<number>;
   onSelect?: (tile: number) => void;
+  /** 칸 정보 보기 */
+  onInspect?: (tile: number) => void;
   dice: [number, number] | null;
   /** 플레이어별 화면 귀퉁이 (지폐 더미 자리) */
   corners: Corner[];
@@ -82,7 +85,7 @@ function useLogoTexture(fontVersion: number) {
   return tex;
 }
 
-function Scene({ state, tokens, selectable, onSelect, dice, corners, fontVersion }: Props & { fontVersion: number }) {
+function Scene({ state, tokens, selectable, onSelect, onInspect, dice, corners, fontVersion }: Props & { fontVersion: number }) {
   const ownerIndex = (id: string | null) => (id ? state.players.findIndex((p) => p.id === id) : -1);
   const n = state.board.length;
   const logo = useLogoTexture(fontVersion);
@@ -147,6 +150,7 @@ function Scene({ state, tokens, selectable, onSelect, dice, corners, fontVersion
               dim={!!selectable && !pick}
               fontVersion={fontVersion}
               onPick={() => onSelect?.(t.index)}
+              onInfo={() => onInspect?.(t.index)}
             />
             {oi >= 0 && (
               <Building index={t.index} level={ts.level} color={colorOf(oi)} tourist={t.kind === 'tourist'} />
@@ -168,6 +172,7 @@ function Scene({ state, tokens, selectable, onSelect, dice, corners, fontVersion
       ))}
 
       <Dice3D dice={dice} />
+      <TileBeams />
     </>
   );
 }

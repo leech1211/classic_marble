@@ -27,10 +27,11 @@ interface BoardProps {
   /** 고를 수 있는 칸 (세계여행·올림픽·출발 건설·매각) */
   selectable?: Set<number>;
   onSelect?: (tile: number) => void;
+  onInspect?: (tile: number) => void;
   children?: ReactNode;
 }
 
-export function Board({ state, tokens, selectable, onSelect, children }: BoardProps) {
+export function Board({ state, tokens, selectable, onSelect, onInspect, children }: BoardProps) {
   const ownerIndex = (id: string | null) => (id ? state.players.findIndex((p) => p.id === id) : -1);
 
   return (
@@ -56,8 +57,7 @@ export function Board({ state, tokens, selectable, onSelect, children }: BoardPr
             type="button"
             className={classes}
             style={{ gridRow: row, gridColumn: col, ...(oi >= 0 ? { ['--owner' as string]: colorOf(oi) } : {}) }}
-            disabled={!pick}
-            onClick={() => pick && onSelect?.(t.index)}
+            onClick={() => (pick ? onSelect?.(t.index) : onInspect?.(t.index))}
             title={t.name}
           >
             {t.group && <span className="tile__band" />}

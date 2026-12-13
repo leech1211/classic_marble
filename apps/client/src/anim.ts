@@ -1,7 +1,7 @@
 import { describeEvent, TIMING, type CardId, type GameEvent, type GameState } from '@classic-marble/rules';
 import { eventSound } from './audio/events';
 import { play } from './audio/sfx';
-import { emitBanner, emitMoney, type MoneyFx } from './hud/fx';
+import { emitBanner, emitMoney, emitTileFx, type MoneyFx } from './hud/fx';
 
 export interface LogLine {
   id: number;
@@ -61,7 +61,7 @@ export async function playEvents(
     eventSound(e, after, sinks.isMine ?? (() => false));
     const money = moneyOf(e, after.config.startMoney);
     if (money) emitMoney(money);
-    if (e.type === 'olympic') emitBanner({ kind: 'olympic', multiplier: e.multiplier });
+    bannerOf(e, after);
 
     if (e.type === 'dice') {
       sinks.setDice(e.dice);
@@ -109,5 +109,38 @@ function moneyOf(e: GameEvent, scale: number): MoneyFx | null {
       if (e.amount < 0) return { from: me(e.player), to: 'pot', amount: -e.amount, scale };
       return { from: e.card === 'taxRefund' ? 'pot' : 'bank', to: me(e.player), amount: e.amount, scale };
     default: return null;
+  }
+}
+
+/** 큰 글씨 알림·칸 빛기둥을 띄울 사건 */
+function bannerOf(e: GameEvent, after: GameState): void {
+  switch (e.type) {
+    case 'olympic':
+      emitBanner({ kind: 'olympic', multiplier: e.multiplier });
+      emitTileFx({ tile: e.tile, color: '#ff5fc8' });
+      break;
+    case 'salary':
+      emitBanner({ kind: 'salary', amount: e.amount });
+      break;
+    case 'travelReady':
+      emitBanner({ kind: 'travelReady' });
+      break;
+    case 'travel':
+      emitBanner({ kind: 'travel', to: after.board[e.to]?.name ?? '' });
+      emitTileFx({ tile: e.to, color: '#5ab8ff' });
+      break;
+    case 'island':
+      emitBanner({ kind: 'island' });
+      break;
+    case 'tax':
+      emitBanner({ kind: 'tax', amount: e.amount });
+      break;
+    case 'build':
+    case 'buy':
+      if (e.level === 4) {
+        emitBanner({ kind: 'landmark', city: after.board[e.tile]?.name ?? '' });
+        emitTileFx({ tile: e.tile, color: '#ffd23f' });
+      }
+      break;
   }
 }

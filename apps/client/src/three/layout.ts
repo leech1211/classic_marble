@@ -31,12 +31,16 @@ export const GROUP_COLORS: Record<string, string> = {
 
 export const ACCENT = '#ff7a45';
 
-/** 칸 글씨가 보드 바깥에서 읽히도록 변(아래·왼쪽·위·오른쪽)마다 돌리는 각도. 모서리는 대각선(카메라 쪽) */
+/**
+ * 칸 글씨를 카메라(화면 아래) 쪽에서 바로 읽히게 돌리는 각도.
+ * 마름모 시점이라 글씨 아래쪽이 +x 또는 +z(카메라 쪽)를 향해야 한다:
+ * 1라인(z=+4)·2라인(x=-4)은 +z/+x 쪽, 3라인(z=-4)·4라인(x=+4)도 같은 방향. 모서리는 대각선
+ */
 export function tileYaw(index: number): number {
   if (index % 8 === 0) return Math.PI / 4;
   if (index < 8) return 0;
-  if (index < 16) return -Math.PI / 2;
-  if (index < 24) return Math.PI;
+  if (index < 16) return Math.PI / 2;
+  if (index < 24) return 0;
   return Math.PI / 2;
 }
 

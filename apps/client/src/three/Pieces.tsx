@@ -15,9 +15,11 @@ interface TileProps {
   dim: boolean;
   fontVersion: number;
   onPick: () => void;
+  /** 고르는 단계가 아닐 때 누르면 칸 정보 */
+  onInfo?: () => void;
 }
 
-export function Tile3D({ look, pick, dim, fontVersion, onPick }: TileProps) {
+export function Tile3D({ look, pick, dim, fontVersion, onPick, onInfo }: TileProps) {
   const [x, z] = tileXZ(look.tile.index);
   const key = lookKey(look);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -42,6 +44,7 @@ export function Tile3D({ look, pick, dim, fontVersion, onPick }: TileProps) {
   const click = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
     if (pick) onPick();
+    else onInfo?.();
   };
 
   return (
@@ -55,7 +58,7 @@ export function Tile3D({ look, pick, dim, fontVersion, onPick }: TileProps) {
         position={[0, TILE_TOP + 0.002, 0]}
         receiveShadow
         onClick={click}
-        onPointerOver={() => { if (pick) document.body.style.cursor = 'pointer'; }}
+        onPointerOver={() => { document.body.style.cursor = 'pointer'; }}
         onPointerOut={() => { document.body.style.cursor = ''; }}
       >
         <planeGeometry args={[TILE_SIZE, TILE_SIZE]} />
@@ -85,18 +88,39 @@ function usePopIn(dep: unknown) {
   return ref;
 }
 
+function BuildingPart({ name, color, at, scale, turn }: { name: ModelName; color: string; at: [number, number, number]; scale: number; turn: number }) {
+  const ref = usePopIn(`${name}-${color}`);
+  return (
+    <group position={at} rotation-y={turn} scale={scale}>
+      <group ref={ref}>
+        <Model name={name} color={color} />
+      </group>
+    </group>
+  );
+}
+
+/**
+ * 칸 위 건물: 단계마다 건물이 따로 선다 (별장·빌딩·호텔을 지으면 셋이 나란히).
+ * 땅만 있으면 깃발, 랜드마크는 하나만 크게. 칸의 글씨 아래쪽(카메라 쪽) 절반에 세우고 문은 카메라 쪽으로
+ */
 export function Building({ index, level, color, tourist }: { index: number; level: Level; color: string; tourist: boolean }) {
   const [x, z] = tileXZ(index);
   const yaw = tileYaw(index);
-  const ref = usePopIn(`${level}-${color}`);
-
-  const name: ModelName = tourist ? 'tourist' : (['flag', 'villa', 'building', 'hotel', 'landmark'] as const)[level];
-  const shape = <Model name={name} color={color} />;
-
+  const turn = Math.PI / 4 - yaw;
+  const parts: ModelName[] = tourist
+    ? ['tourist']
+    : level === 0
+      ? ['flag']
+      : level === 4
+        ? ['landmark']
+        : (['villa', 'building', 'hotel'] as const).slice(0, level);
+  const many = parts.length > 1;
   return (
-    // 칸의 바깥쪽 절반(글씨 아래쪽)에 세우고, 문은 카메라 쪽으로
-    <group position={[x + Math.sin(yaw) * 0.24, TILE_TOP, z + Math.cos(yaw) * 0.24]} rotation-y={Math.PI / 4}>
-      <group ref={ref}>{shape}</group>
+    <group position={[x, TILE_TOP, z]} rotation-y={yaw}>
+      {parts.map((name, k) => {
+        const ox = many ? (k - (parts.length - 1) / 2) * 0.3 : 0;
+        return <BuildingPart key={name} name={name} color={color} at={[ox, 0, 0.22]} scale={many ? 0.72 : 1} turn={turn} />;
+      })}
     </group>
   );
 }

@@ -9,6 +9,7 @@ import { cornerOf, PlayerCard, ranks } from './hud/PlayerCard';
 import { Celebration } from './hud/Celebration';
 import { MoneyLayer } from './hud/MoneyLayer';
 import { Banners } from './hud/Banners';
+import { TileInfo } from './hud/TileInfo';
 import { goLandscape, RotateHint } from './hud/Landscape';
 import type { GameController } from './anim';
 
@@ -73,6 +74,7 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
   const secs = useCountdown(busy ? null : deadline);
   const [view, toggleView] = useView();
   const [logOpen, setLogOpen] = useState(false);
+  const [inspect, setInspect] = useState<number | null>(null);
 
   // 배경음악: 평소 게임 곡, 마지막 3턴은 긴박한 곡, 끝나면 멈춤(승리 팡파르가 들리게)
   const over = state.phase.kind === 'gameOver';
@@ -110,10 +112,10 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
         <div className="stage__board">
           {view === '3d' ? (
             <Suspense fallback={<div className="board3d board3d--loading">3D 보드 불러오는 중…</div>}>
-              <Board3D state={state} tokens={tokens} selectable={selectable} onSelect={onSelect} dice={dice} corners={corners} />
+              <Board3D state={state} tokens={tokens} selectable={selectable} onSelect={onSelect} dice={dice} corners={corners} onInspect={setInspect} />
             </Suspense>
           ) : (
-            <Board state={state} tokens={tokens} selectable={selectable} onSelect={onSelect}>
+            <Board state={state} tokens={tokens} selectable={selectable} onSelect={onSelect} onInspect={setInspect}>
               <p className={`dice${busy ? ' dice--rolling' : ''}`}>
                 {dice ? `${DICE_FACES[dice[0]]} ${DICE_FACES[dice[1]]}` : '🎲'}
               </p>
@@ -142,6 +144,13 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
           <div className="plaque__pot" title="국세청 적립금">{formatMoney(state.taxPot)}</div>
         </div>
 
+        {card && (
+          <div className="card-reveal" key={card}>
+            <span className="card-reveal__icon">{CARDS[card].icon}</span>
+            <b>{CARDS[card].name}</b>
+            <span>{CARDS[card].desc}</span>
+          </div>
+        )}
         <div className="hud-center">
           <ActionPanel
             state={state}
@@ -151,13 +160,6 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
             gameOverAction={gameOverAction === undefined ? { label: '새 게임', onClick: onExit } : gameOverAction}
           />
           {error && <p className="error">{error}</p>}
-          {card && (
-            <div className="card-reveal" key={card}>
-              <span className="card-reveal__icon">{CARDS[card].icon}</span>
-              <b>{CARDS[card].name}</b>
-              <span>{CARDS[card].desc}</span>
-            </div>
-          )}
         </div>
 
         </div>
@@ -184,6 +186,7 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
           </aside>
         )}
 
+        {inspect !== null && <TileInfo state={state} tile={inspect} onClose={() => setInspect(null)} />}
         <Banners />
         <MoneyLayer />
         <Celebration state={state} />
