@@ -13,6 +13,7 @@ import {
   type GameState,
   type Level,
 } from '@classic-marble/rules';
+import { RollControl } from './hud/RollControl';
 
 interface Props {
   state: GameState;
@@ -51,7 +52,7 @@ export function ActionPanel({ state, canAct, waitingText, act, gameOverAction }:
       return (
         <div className="panel">
           {p.islandTurns > 0 && <p className="panel__sub">🏝️ 무인도 · 남은 {p.islandTurns}턴 (더블이면 탈출)</p>}
-          <button className="primary big" onClick={() => act({ type: 'ROLL' })}>🎲 주사위 굴리기</button>
+          <RollControl control={s.config.diceControl} onRoll={(power, parity) => act({ type: 'ROLL', power, parity })} />
           {p.islandTurns > 0 && p.cards.includes('islandEscape') && (
             <button onClick={() => act({ type: 'USE_CARD' })}>🚤 탈출 카드 사용</button>
           )}
