@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { assetValue, formatMoney, ownedTiles } from '@classic-marble/rules';
+import { assetValue, CARDS, formatMoney, ownedTiles } from '@classic-marble/rules';
 import { Board } from './Board';
 import { ActionPanel, selectableTiles, tileAction } from './ActionPanel';
 import { colorOf } from './players';
@@ -26,7 +26,7 @@ function useCountdown(deadline: number | null): number | null {
 }
 
 export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
-  const { state, tokens, dice, busy, error, log, act, isBot, canAct, waitingText, deadline, myId } = ctl;
+  const { state, tokens, dice, busy, error, log, act, isBot, canAct, waitingText, deadline, myId, card } = ctl;
   const current = state.players[state.current]!;
   const selectable = canAct ? selectableTiles(state) : undefined;
   const secs = useCountdown(busy ? null : deadline);
@@ -73,6 +73,13 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
             gameOverAction={gameOverAction === undefined ? { label: '새 게임', onClick: onExit } : gameOverAction}
           />
           {error && <p className="error">{error}</p>}
+          {card && (
+            <div className="card-reveal" key={card}>
+              <span className="card-reveal__icon">{CARDS[card].icon}</span>
+              <b>{CARDS[card].name}</b>
+              <span>{CARDS[card].desc}</span>
+            </div>
+          )}
         </div>
       </Board>
 
@@ -96,6 +103,9 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
                 총자산 {formatMoney(assetValue(state, p.id))} · 땅 {ownedTiles(state, p.id).length} · {p.laps}바퀴
                 {p.islandTurns > 0 && ' · 🏝️'}
                 {p.travelPending && ' · ✈️'}
+                {p.cards.map((c, k) => (
+                  <span key={k} className="held-card" title={`${CARDS[c].name}: ${CARDS[c].desc}`}> · {CARDS[c].icon} {CARDS[c].name}</span>
+                ))}
               </span>
             </li>
           ))}

@@ -222,3 +222,41 @@ button:disabled { cursor: default; }
 .timer--low { color: #d33; }
 .seg button:disabled { opacity: 1; cursor: default; }
 .seg button:disabled:not(.on) { opacity: 0.5; }
+
+/* ── 포츈카드 ── */
+.center { position: relative; }
+.card-reveal {
+  position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%);
+  display: grid; gap: 6px; justify-items: center; width: min(260px, 80%);
+  padding: 18px 16px; border-radius: 16px; background: #fffdf6;
+  box-shadow: 0 10px 30px #0003, inset 0 0 0 3px #f3b13b;
+  animation: card-in 0.35s cubic-bezier(.2,1.4,.4,1);
+  z-index: 5;
+}
+.card-reveal__icon { font-size: 2.6em; line-height: 1; }
+.card-reveal b { font-size: 1.2em; }
+.card-reveal span:last-child { font-size: 0.85em; opacity: 0.75; }
+@keyframes card-in { from { transform: translate(-50%, -50%) rotateY(90deg) scale(0.6); opacity: 0; } }
+.tile__epidemic { position: absolute; left: 2px; bottom: 1px; font-size: 0.9em; }
+.held-card { white-space: nowrap; }
+
+/* ── 방 설정 ── */
+.settings { display: grid; gap: 10px; }
+.settings details { border-radius: 10px; background: #0000000a; padding: 8px 10px; }
+.settings details[open] { display: grid; gap: 8px; }
+.settings summary { cursor: pointer; font-weight: 700; }
+.settings summary small { font-weight: 400; opacity: 0.6; margin-left: 4px; }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.preset { display: inline-flex; border-radius: 999px; box-shadow: inset 0 0 0 1px #0002; background: #fff; overflow: hidden; }
+.preset button { border: 0; background: transparent; padding: 5px 11px; font: inherit; font-size: 0.85em; cursor: pointer; }
+.preset.on { background: var(--accent); color: #fff; box-shadow: none; }
+.preset.on button { color: #fff; }
+.preset__x { padding: 5px 8px 5px 2px !important; opacity: 0.6; }
+.preset--save { border: 0; padding: 5px 11px; font-size: 0.85em; background: transparent; box-shadow: inset 0 0 0 1px #0002; cursor: pointer; border-style: dashed; }
+.toggles { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.toggle { font-size: 0.92em; }
+.card-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.card-list li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; }
+.card-list__name { display: grid; font-size: 0.92em; }
+.card-list__name small { opacity: 0.55; font-size: 0.85em; }
+.card-list .seg button { padding: 3px 8px; }

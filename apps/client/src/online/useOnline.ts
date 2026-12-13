@@ -3,6 +3,7 @@ import { Client, type Room } from 'colyseus.js';
 import {
   ROOM_NAME,
   type Action,
+  type CardId,
   type ClientMessages,
   type GameMessage,
   type GameState,
@@ -44,6 +45,7 @@ export function useOnline() {
   const [state, setState] = useState<GameState | null>(null);
   const [tokens, setTokens] = useState<number[]>([]);
   const [dice, setDice] = useState<[number, number] | null>(null);
+  const [card, setCard] = useState<CardId | null>(null);
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<LogLine[]>([]);
   const [deadline, setDeadline] = useState<number | null>(null);
@@ -56,7 +58,7 @@ export function useOnline() {
       const prev = shown.current;
       if (prev && msg.events.length > 0) {
         setBusy(true);
-        const lines = await playEvents(prev, msg.state, msg.events, { setDice, setTokens });
+        const lines = await playEvents(prev, msg.state, msg.events, { setDice, setTokens, setCard });
         setLog((l) => [...l, ...lines].slice(-80));
       }
       shown.current = msg.state;
@@ -181,7 +183,7 @@ export function useOnline() {
     roomRef.current?.send('action', { action });
   }, []);
 
-  return { status, lobby, myId, error, setError, create, join, leave, send, act, state, tokens, dice, busy, log, deadline };
+  return { status, lobby, myId, error, setError, create, join, leave, send, act, state, tokens, dice, card, busy, log, deadline };
 }
 
 export type Online = ReturnType<typeof useOnline>;

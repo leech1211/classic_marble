@@ -7,6 +7,7 @@ import {
   RuleError,
   TIMING,
   type Action,
+  type CardId,
   type GameState,
 } from '@classic-marble/rules';
 import type { LobbyResult } from './Lobby';
@@ -20,6 +21,7 @@ export function useGame(setup: LobbyResult): GameController {
   );
   const [tokens, setTokens] = useState<number[]>(() => state.players.map((p) => p.position));
   const [dice, setDice] = useState<[number, number] | null>(null);
+  const [card, setCard] = useState<CardId | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [log, setLog] = useState<LogLine[]>([]);
@@ -42,7 +44,7 @@ export function useGame(setup: LobbyResult): GameController {
     setError(null);
     busyRef.current = true;
     setBusy(true);
-    const lines = await playEvents(s, result.state, result.events, { setDice, setTokens });
+    const lines = await playEvents(s, result.state, result.events, { setDice, setTokens, setCard });
     setLog((prev) => [...prev, ...lines].slice(-80));
     setState(result.state);
     setTokens(result.state.players.map((p) => p.position));
@@ -73,5 +75,6 @@ export function useGame(setup: LobbyResult): GameController {
     waitingText: botTurn ? `${cur.name} 생각 중…` : null,
     deadline: null,
     myId: null,
+    card,
   };
 }

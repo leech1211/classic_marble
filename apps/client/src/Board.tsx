@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { formatMoney, LEVEL_NAMES, olympicMultiplier, type GameState } from '@classic-marble/rules';
+import { epidemicActive, formatMoney, LEVEL_NAMES, olympicMultiplier, type GameState } from '@classic-marble/rules';
 import { colorOf } from './players';
 
 // 32칸을 9×9 격자 테두리에 배치한다.
@@ -71,6 +71,7 @@ export function Board({ state, tokens, selectable, onSelect, children }: BoardPr
                 {t.kind === 'tourist' ? '관광' : LEVEL_SHORT[ts.level]}
               </span>
             )}
+            {epidemicActive(state, t.index) && ts.owner && <span className="tile__epidemic" title="전염병: 통행료 반값">🦠</span>}
             {ts.olympicCount > 0 && (
               <span className="tile__olympic">×{olympicMultiplier(state.config, ts.olympicCount)}</span>
             )}

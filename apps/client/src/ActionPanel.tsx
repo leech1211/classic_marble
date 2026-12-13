@@ -1,5 +1,6 @@
 import {
   buildCost,
+  CARDS,
   currentPlayer,
   formatMoney,
   LEVEL_NAMES,
@@ -51,6 +52,9 @@ export function ActionPanel({ state, canAct, waitingText, act, gameOverAction }:
         <div className="panel">
           {p.islandTurns > 0 && <p className="panel__sub">🏝️ 무인도 · 남은 {p.islandTurns}턴 (더블이면 탈출)</p>}
           <button className="primary big" onClick={() => act({ type: 'ROLL' })}>🎲 주사위 굴리기</button>
+          {p.islandTurns > 0 && p.cards.includes('islandEscape') && (
+            <button onClick={() => act({ type: 'USE_CARD' })}>🚤 탈출 카드 사용</button>
+          )}
           {p.islandTurns > 0 && (
             <button disabled={p.cash < escape} onClick={() => act({ type: 'ESCAPE_ISLAND' })}>
               탈출 비용 내기 ({m(escape)})
@@ -111,6 +115,37 @@ export function ActionPanel({ state, canAct, waitingText, act, gameOverAction }:
           {skip()}
         </div>
       );
+
+    case 'awaitShield': {
+      const c = CARDS[ph.card];
+      const pay = ph.card === 'angel' ? 0 : Math.round(ph.toll / 2);
+      return (
+        <div className="panel">
+          <p className="panel__title">{s.board[ph.tile]!.name} 통행료 {m(ph.toll)}</p>
+          <p className="panel__sub">{c.icon} {c.name} 카드를 쓸까요? · 보유 {m(p.cash)}</p>
+          <button className="primary" onClick={() => act({ type: 'USE_CARD' })}>
+            {c.icon} {c.name} 사용 ({pay === 0 ? '면제' : `${m(pay)} 내기`})
+          </button>
+          {skip(`아껴 두고 ${m(ph.toll)} 내기`)}
+        </div>
+      );
+    }
+
+    case 'awaitCardTarget': {
+      const c = CARDS[ph.card];
+      const hint =
+        ph.card === 'cityChange'
+          ? ph.first === undefined ? '내줄 내 도시를 고르세요' : `${s.board[ph.first]!.name}와 바꿀 상대 도시를 고르세요`
+          : ph.card === 'forceMove' ? '이동할 칸을 고르세요' : '대상 칸을 보드에서 고르세요';
+      return (
+        <div className="panel">
+          <p className="panel__title">{c.icon} {c.name}</p>
+          <p className="panel__sub">{c.desc}</p>
+          <p className="panel__sub"><b>{hint}</b></p>
+          {skip('카드 버리기')}
+        </div>
+      );
+    }
 
     case 'awaitOlympic':
       return (
@@ -182,6 +217,8 @@ export function selectableTiles(s: GameState): Set<number> | undefined {
       return new Set(ownedTiles(s, p.id));
     case 'awaitStartBuild':
       return new Set(startBuildTargets(s, p.id));
+    case 'awaitCardTarget':
+      return new Set(s.phase.targets);
     default:
       return undefined;
   }
@@ -192,7 +229,8 @@ export function tileAction(s: GameState, tile: number): Action | null {
   switch (s.phase.kind) {
     case 'awaitTravel': return { type: 'TRAVEL', tile };
     case 'awaitOlympic':
-    case 'awaitStartBuild': return { type: 'CHOOSE_TILE', tile };
+    case 'awaitStartBuild':
+    case 'awaitCardTarget': return { type: 'CHOOSE_TILE', tile };
     case 'awaitSell': return { type: 'SELL', tile };
     default: return null;
   }

@@ -1,15 +1,12 @@
 import { useState } from 'react';
-import { currentPlayer, formatMoney, DEFAULT_CONFIG } from '@classic-marble/rules';
+import { currentPlayer } from '@classic-marble/rules';
 import { useOnline, type Online } from './useOnline';
 import { GameScreen } from '../GameScreen';
+import { SettingsEditor } from '../SettingsEditor';
 import { colorOf } from '../players';
 import type { GameController } from '../anim';
 
 const NAME_KEY = 'cm-nickname';
-const TURN_OPTIONS: (number | null)[] = [10, 15, 20, 30, 45, 60, null];
-const SCALE_OPTIONS = [0.5, 1, 2, 3, 5];
-const TIME_OPTIONS: (number | null)[] = [15, 30, 60, 90, null];
-
 /** 온라인: 입장 → 대기실 → 게임 */
 export function OnlinePlay({ initialCode, onExit }: { initialCode: string; onExit: () => void }) {
   const o = useOnline();
@@ -70,17 +67,6 @@ function WaitingRoom({ o, onExit }: { o: Online; onExit: () => void }) {
   const host = !!me?.host;
   const [copied, setCopied] = useState(false);
   const link = `${location.origin}${location.pathname}?room=${lobby.code}`;
-  const s = lobby.settings;
-
-  const seg = <T,>(options: T[], value: T, label: (v: T) => string, onPick: (v: T) => void) => (
-    <div className="seg">
-      {options.map((v) => (
-        <button key={String(v)} className={v === value ? 'on' : ''} disabled={!host} onClick={() => onPick(v)}>
-          {label(v)}
-        </button>
-      ))}
-    </div>
-  );
 
   return (
     <section className="lobby">
@@ -121,21 +107,7 @@ function WaitingRoom({ o, onExit }: { o: Online; onExit: () => void }) {
         <button className="ghost" onClick={() => o.send('addBot', {})}>+ 봇 추가</button>
       )}
 
-      <div className="lobby__row">
-        <span>최대 턴</span>
-        {seg(TURN_OPTIONS, s.maxTurns, (v) => (v === null ? '∞' : String(v)), (v) => o.send('settings', { maxTurns: v }))}
-      </div>
-      <div className="lobby__row">
-        <span>화폐 배율</span>
-        {seg(SCALE_OPTIONS, s.moneyScale, (v) => `×${v}`, (v) => o.send('settings', { moneyScale: v }))}
-      </div>
-      <div className="lobby__row">
-        <span>턴 시간</span>
-        {seg(TIME_OPTIONS, s.turnTimeLimitSec, (v) => (v === null ? '없음' : `${v}초`), (v) => o.send('settings', { turnTimeLimitSec: v }))}
-      </div>
-      <p className="lobby__hint">
-        시작 자금 {formatMoney(DEFAULT_CONFIG.startMoney * s.moneyScale)} · 월급 {formatMoney(DEFAULT_CONFIG.salary * s.moneyScale)}
-      </p>
+      <SettingsEditor value={lobby.settings} onChange={host ? (next) => o.send('settings', next) : undefined} showTimer />
 
       {host ? (
         <button className="primary big" disabled={lobby.seats.length < 2} onClick={() => o.send('start', {})}>
@@ -164,6 +136,7 @@ function OnlineGame({ o, onExit }: { o: Online; onExit: () => void }) {
     state,
     tokens: o.tokens,
     dice: o.dice,
+    card: o.card,
     busy: o.busy,
     error: o.error,
     log: o.log,

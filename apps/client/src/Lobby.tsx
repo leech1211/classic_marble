@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { DEFAULT_CONFIG, formatMoney, type GameConfig } from '@classic-marble/rules';
+import { defaultSettings, settingsToConfig, type GameConfig, type RoomSettings } from '@classic-marble/rules';
 import { colorOf } from './players';
+import { SettingsEditor } from './SettingsEditor';
 
 export interface LobbySeat {
   name: string;
@@ -13,10 +14,9 @@ export interface LobbyResult {
   seed: number;
 }
 
-const TURN_OPTIONS: (number | null)[] = [10, 15, 20, 30, 45, 60, null];
-const SCALE_OPTIONS = [0.5, 1, 2, 3, 5];
+const SETTINGS_KEY = 'cm-local-settings';
 
-// 한 화면 핫시트 로비. 자세한 방 설정 화면은 P4.
+// 한 화면 핫시트 로비
 export function Lobby({ onStart, onBack }: { onStart: (r: LobbyResult) => void; onBack: () => void }) {
   const [seats, setSeats] = useState<LobbySeat[]>([
     { name: '플레이어1', bot: false },
@@ -25,8 +25,15 @@ export function Lobby({ onStart, onBack }: { onStart: (r: LobbyResult) => void; 
     { name: '봇4', bot: true },
   ]);
   const [count, setCount] = useState(4);
-  const [maxTurns, setMaxTurns] = useState<number | null>(DEFAULT_CONFIG.maxTurns);
-  const [moneyScale, setMoneyScale] = useState(1);
+  // 마지막에 쓴 설정을 기억 (턴 시간은 한 화면 모드에서 쓰지 않음)
+  const [settings, setSettings] = useState<RoomSettings>(() => {
+    try {
+      const saved = localStorage.getItem(SETTINGS_KEY);
+      return saved ? { ...defaultSettings(), ...(JSON.parse(saved) as RoomSettings) } : defaultSettings();
+    } catch {
+      return defaultSettings();
+    }
+  });
 
   const active = seats.slice(0, count);
   const update = (i: number, patch: Partial<LobbySeat>) =>
@@ -59,37 +66,19 @@ export function Lobby({ onStart, onBack }: { onStart: (r: LobbyResult) => void; 
         ))}
       </ul>
 
-      <div className="lobby__row">
-        <span>최대 턴</span>
-        <div className="seg">
-          {TURN_OPTIONS.map((t) => (
-            <button key={String(t)} className={t === maxTurns ? 'on' : ''} onClick={() => setMaxTurns(t)}>
-              {t ?? '∞'}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="lobby__row">
-        <span>화폐 배율</span>
-        <div className="seg">
-          {SCALE_OPTIONS.map((x) => (
-            <button key={x} className={x === moneyScale ? 'on' : ''} onClick={() => setMoneyScale(x)}>×{x}</button>
-          ))}
-        </div>
-      </div>
-      <p className="lobby__hint">시작 자금 {formatMoney(DEFAULT_CONFIG.startMoney * moneyScale)} · 월급 {formatMoney(DEFAULT_CONFIG.salary * moneyScale)}</p>
+      <SettingsEditor value={settings} onChange={setSettings} />
 
       <button
         className="primary big"
         disabled={active.some((s) => !s.name.trim())}
-        onClick={() =>
+        onClick={() => {
+          localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
           onStart({
             seats: active.map((s) => ({ ...s, name: s.name.trim() })),
-            config: { ...DEFAULT_CONFIG, maxTurns, moneyScale },
+            config: { ...settingsToConfig(settings), turnTimeLimitSec: null },
             seed: Date.now() % 2_147_483_647,
-          })
-        }
+          });
+        }}
       >
         게임 시작
       </button>

@@ -1,4 +1,4 @@
-import { describeEvent, TIMING, type GameEvent, type GameState } from '@classic-marble/rules';
+import { describeEvent, TIMING, type CardId, type GameEvent, type GameState } from '@classic-marble/rules';
 
 export interface LogLine {
   id: number;
@@ -24,6 +24,8 @@ export interface GameController {
   deadline: number | null;
   /** 온라인: 내 플레이어 id */
   myId: string | null;
+  /** 지금 펼쳐 보여 주는 포츈카드 */
+  card: CardId | null;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -33,6 +35,7 @@ let logSeq = 0;
 export interface AnimSinks {
   setDice: (d: [number, number]) => void;
   setTokens: (fn: (t: number[]) => number[]) => void;
+  setCard: (c: CardId | null) => void;
 }
 
 /**
@@ -62,6 +65,10 @@ export async function playEvents(
         sinks.setTokens((t) => t.map((v, j) => (j === i ? pos : v)));
         await sleep(TIMING.stepMs);
       }
+    } else if (e.type === 'card') {
+      sinks.setCard(e.card);
+      await sleep(TIMING.cardMs);
+      sinks.setCard(null);
     } else if (e.type === 'teleport') {
       const i = indexOf(e.player);
       sinks.setTokens((t) => t.map((v, j) => (j === i ? e.to : v)));
