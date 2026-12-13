@@ -1,0 +1,69 @@
+:root {
+  font-family: 'Pretendard', 'Noto Sans KR', system-ui, sans-serif;
+  color: #2b2b2b;
+  background: #f3efe6;
+  --g1: #f28b82; --g2: #f6ae63; --g3: #f7d55c; --g4: #9ed36a;
+  --g5: #5ec6b8; --g6: #6aa8f0; --g7: #a68bf0; --g8: #e47fc4;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100dvh; display: grid; place-items: center; }
+
+.app { width: 100%; padding: 8px; display: grid; place-items: center; }
+
+/* 화면의 짧은 쪽에 맞춘 정사각형 보드 — 모바일 세로 화면도 대응 */
+.board {
+  width: min(96vw, 96dvh, 900px);
+  aspect-ratio: 1;
+  display: grid;
+  grid-template: repeat(9, 1fr) / repeat(9, 1fr);
+  gap: 2px;
+  background: #d8cfbd;
+  border-radius: 12px;
+  padding: 2px;
+}
+
+.tile {
+  position: relative;
+  background: #fffdf8;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  overflow: hidden;
+  font-size: clamp(8px, 1.5vmin, 14px);
+  text-align: center;
+  line-height: 1.1;
+}
+.tile__band { position: absolute; inset: 0 0 auto 0; height: 22%; }
+.tile__name { font-weight: 700; margin-top: 10%; }
+.tile__kind, .tile__price { font-size: 0.85em; opacity: 0.7; }
+
+.group-g1 .tile__band { background: var(--g1); }
+.group-g2 .tile__band { background: var(--g2); }
+.group-g3 .tile__band { background: var(--g3); }
+.group-g4 .tile__band { background: var(--g4); }
+.group-g5 .tile__band { background: var(--g5); }
+.group-g6 .tile__band { background: var(--g6); }
+.group-g7 .tile__band { background: var(--g7); }
+.group-g8 .tile__band { background: var(--g8); }
+
+.tile--corner { background: #ffe9a8; font-size: clamp(9px, 1.9vmin, 17px); }
+.tile--corner .tile__name { margin-top: 0; }
+.tile--tourist { background: #e3f4ff; }
+.tile--fortune, .tile--bonusGame { background: #fff1f6; }
+.tile--tax { background: #eee; }
+
+.board__center {
+  grid-row: 2 / 9;
+  grid-column: 2 / 9;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  background: #f9f5ec;
+  border-radius: 8px;
+}
+.board__center h1 { margin: 0; font-size: clamp(20px, 5vmin, 44px); }
+.board__center p { margin: 4px 0 0; opacity: 0.7; }
