@@ -1,0 +1,6 @@
+# 땅문서 깃발: 받침 + 깃대 + 깃발("team")
+base = cyl(0.06, 0.03, segs=24, z0=0) | mat("white", color=(0.96,0.94,0.9), roughness=0.6)
+pole = cyl(0.014, 0.44, segs=12, z0=0.03) | mat("pole", color=(0.55,0.48,0.4), roughness=0.6)
+cloth = box(0.2, 0.018, 0.13, at=(0.1,0,0.4)) | bevel(all, 0.006) | mat("team", color=(1,1,1), roughness=0.45)
+knob = sphere(0.022, at=(0,0,0.485)) | smooth() | mat("gold", color=(1,0.78,0.2), metallic=0.15, roughness=0.35)
+flag = base | add(pole) | add(cloth) | add(knob)

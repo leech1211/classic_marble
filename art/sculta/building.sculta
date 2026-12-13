@@ -1,0 +1,7 @@
+# 빌딩: 몸통·옥상("team") + 창문 줄 + 안테나
+body = box(0.22, 0.22, 0.38, at=(0,0,0.19)) | bevel(vertical, 0.015) | mat("team", color=(1,1,1), roughness=0.45)
+winf = box(0.16, 0.02, 0.04, at=[(0,-0.11,0.1+0.08*i) for i in range(4)]) | mat("glass", color=(0.55,0.78,0.95), roughness=0.15)
+wins = box(0.02, 0.16, 0.04, at=[(0.11,0,0.1+0.08*i) for i in range(4)]) | mat("glass", color=(0.55,0.78,0.95), roughness=0.15)
+cap = box(0.25, 0.25, 0.035, at=(0,0,0.395)) | mat("team", color=(1,1,1), roughness=0.45)
+ant = cyl(0.008, 0.08, segs=8, z0=0.41) | move(0.05,0.05,0) | mat("white", color=(0.97,0.95,0.92), roughness=0.6)
+building = body | add(winf) | add(wins) | add(cap) | add(ant)

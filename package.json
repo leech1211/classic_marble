@@ -12,10 +12,12 @@
     "dev:server": "npm run dev -w @classic-marble/server",
     "build": "npm run build -w @classic-marble/client",
     "test": "npm run test -w @classic-marble/rules",
-    "typecheck": "tsc -p packages/rules && tsc -p apps/client && tsc -p apps/server"
+    "typecheck": "tsc -p packages/rules && tsc -p apps/client && tsc -p apps/server",
+    "models": "node art/sculta/build.mjs"
   },
   "devDependencies": {
     "@types/three": "0.169.0",
+    "sculta-3d": "^0.4.6",
     "typescript": "^5.6.0"
   },
   "overrides": {

@@ -1,0 +1,6 @@
+# 관광지: 육각 돌 받침 + 깃대 + 삼각 깃발("team") + 금구슬
+base = cyl(0.09, 0.05, segs=6, z0=0) | bevel(top_rim, 0.01) | mat("stone", color=(0.78,0.74,0.68), roughness=0.85)
+pole = cyl(0.016, 0.46, segs=12, z0=0.05) | mat("pole", color=(0.55,0.48,0.4), roughness=0.6)
+pennant = extrude2d([(0,0),(0.22,0.06),(0,0.12)], -0.009, 0.009) | rot(90,0,0) | move(0.012,0,0.35) | mat("team", color=(1,1,1), roughness=0.45)
+knob = sphere(0.032, at=(0,0,0.52)) | smooth() | mat("gold", color=(1,0.78,0.2), metallic=0.15, roughness=0.35)
+tourist = base | add(pole) | add(pennant) | add(knob)
