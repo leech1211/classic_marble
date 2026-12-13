@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { assetValue, CARDS, formatMoney, ownedTiles } from '@classic-marble/rules';
 import { Board } from './Board';
 import { webglAvailable } from './three/webgl';
+import { SoundControls } from './audio/SoundControls';
+import { wantMusic } from './audio/music';
 
 const Board3D = lazy(() => import('./three/Board3D'));
 import { ActionPanel, selectableTiles, tileAction } from './ActionPanel';
@@ -50,6 +52,13 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
   const selectable = canAct ? selectableTiles(state) : undefined;
   const secs = useCountdown(busy ? null : deadline);
   const [view, toggleView] = useView();
+
+  // 배경음악: 평소 게임 곡, 마지막 3턴은 긴박한 곡, 끝나면 멈춤(승리 팡파르가 들리게)
+  const over = state.phase.kind === 'gameOver';
+  const tense = state.config.maxTurns !== null && state.turn >= state.config.maxTurns - 2;
+  const track = over ? null : tense ? 'tense' : 'game';
+  useEffect(() => wantMusic(track), [track]);
+  useEffect(() => () => wantMusic('lobby'), []);
   const onSelect = (tile: number) => {
     const a = tileAction(state, tile);
     if (a) act(a);
@@ -148,6 +157,7 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
             <li key={l.id} className={l.turnStart ? 'log__turn' : ''}>{l.text}</li>
           ))}
         </ol>
+        <SoundControls />
         {CAN_3D && (
           <button className="ghost small" onClick={toggleView}>{view === '3d' ? '2D 보드로 보기' : '3D 보드로 보기'}</button>
         )}

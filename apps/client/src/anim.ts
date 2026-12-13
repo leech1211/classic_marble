@@ -1,4 +1,6 @@
 import { describeEvent, TIMING, type CardId, type GameEvent, type GameState } from '@classic-marble/rules';
+import { eventSound } from './audio/events';
+import { play } from './audio/sfx';
 
 export interface LogLine {
   id: number;
@@ -36,6 +38,8 @@ export interface AnimSinks {
   setDice: (d: [number, number]) => void;
   setTokens: (fn: (t: number[]) => number[]) => void;
   setCard: (c: CardId | null) => void;
+  /** 이 화면의 사람 플레이어인지 (내 차례 알림음) */
+  isMine?: (id: string) => boolean;
 }
 
 /**
@@ -53,6 +57,7 @@ export async function playEvents(
   for (const e of events) {
     const text = describeEvent(after, e);
     if (text) lines.push({ id: ++logSeq, text, turnStart: e.type === 'turnStart' });
+    eventSound(e, after, sinks.isMine ?? (() => false));
 
     if (e.type === 'dice') {
       sinks.setDice(e.dice);
@@ -63,6 +68,7 @@ export async function playEvents(
       for (let k = 1; k <= e.steps; k++) {
         const pos = (e.from + k) % n;
         sinks.setTokens((t) => t.map((v, j) => (j === i ? pos : v)));
+        play(k === e.steps ? 'land' : 'step');
         await sleep(TIMING.stepMs);
       }
     } else if (e.type === 'card') {

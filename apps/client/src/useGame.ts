@@ -44,7 +44,7 @@ export function useGame(setup: LobbyResult): GameController {
     setError(null);
     busyRef.current = true;
     setBusy(true);
-    const lines = await playEvents(s, result.state, result.events, { setDice, setTokens, setCard });
+    const lines = await playEvents(s, result.state, result.events, { setDice, setTokens, setCard, isMine: (id) => !bots.current.has(id) });
     setLog((prev) => [...prev, ...lines].slice(-80));
     setState(result.state);
     setTokens(result.state.players.map((p) => p.position));

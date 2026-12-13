@@ -39,6 +39,8 @@ export function useOnline() {
   const [status, setStatus] = useState<OnlineStatus>('idle');
   const [lobby, setLobby] = useState<LobbyView | null>(null);
   const [myId, setMyId] = useState<string | null>(null);
+  const myIdRef = useRef<string | null>(null);
+  myIdRef.current = myId;
   const [error, setError] = useState<string | null>(null);
 
   // 게임 화면 상태 (서버 메시지를 순서대로 연출)
@@ -58,7 +60,7 @@ export function useOnline() {
       const prev = shown.current;
       if (prev && msg.events.length > 0) {
         setBusy(true);
-        const lines = await playEvents(prev, msg.state, msg.events, { setDice, setTokens, setCard });
+        const lines = await playEvents(prev, msg.state, msg.events, { setDice, setTokens, setCard, isMine: (id) => id === myIdRef.current });
         setLog((l) => [...l, ...lines].slice(-80));
       }
       shown.current = msg.state;

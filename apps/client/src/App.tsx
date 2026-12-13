@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Lobby, type LobbyResult } from './Lobby';
 import { LocalGame } from './LocalGame';
 import { OnlinePlay } from './online/OnlinePlay';
+import { SoundControls } from './audio/SoundControls';
+import './audio/sfx';
 
 type Mode = 'home' | 'local' | 'online';
 
@@ -20,6 +22,7 @@ export function App() {
           <h1>클래식마블</h1>
           <button className="primary big" onClick={() => setMode('online')}>온라인으로 친구와</button>
           <button className="big" onClick={() => setMode('local')}>한 화면에서 돌아가며</button>
+          <SoundControls />
         </section>
       )}
       {mode === 'online' && <OnlinePlay initialCode={roomParam} onExit={() => setMode('home')} />}

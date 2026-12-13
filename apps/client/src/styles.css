@@ -282,3 +282,10 @@ button:disabled { cursor: default; }
 .board3d .center { font-size: max(12px, calc(var(--size) / 50)); }
 .dice-sum { margin: 0; font-weight: 700; opacity: 0.75; }
 .board3d--loading { display: grid; place-items: center; opacity: 0.6; }
+
+/* ── 소리 ── */
+.sound { display: flex; gap: 6px; align-items: center; }
+.sound button { flex: 0 0 auto; }
+.sound button.off { opacity: 0.55; }
+.sound input[type='range'] { flex: 1; min-width: 60px; accent-color: #ff7a45; }
+.lobby .sound { justify-content: center; margin-top: 8px; }
