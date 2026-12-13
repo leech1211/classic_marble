@@ -15,6 +15,10 @@
     "typecheck": "tsc -p packages/rules && tsc -p apps/client && tsc -p apps/server"
   },
   "devDependencies": {
+    "@types/three": "0.169.0",
     "typescript": "^5.6.0"
+  },
+  "overrides": {
+    "@types/three": "$@types/three"
   }
 }
