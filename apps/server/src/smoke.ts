@@ -2,7 +2,7 @@
 // 사람 2명(스크립트) + 봇 1명이 10턴짜리 한 판을 끝까지 진행한다.
 // 확인: 방 코드 입장, 방장 설정·봇 추가, 남의 차례 행동 거부, 끊김 후 재접속, 게임 종료.
 import { Client, type Room } from 'colyseus.js';
-import { botAction, currentPlayer, ROOM_NAME, type GameMessage, type LobbyView } from '@classic-marble/rules';
+import { botAction, defaultSettings, currentPlayer, ROOM_NAME, type GameMessage, type LobbyView } from '@classic-marble/rules';
 
 const url = process.env.SERVER_URL ?? 'ws://localhost:2567';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -42,11 +42,11 @@ async function main() {
   wire(b);
 
   a.room.send('addBot', {});
-  a.room.send('settings', { maxTurns: 10, turnTimeLimitSec: null });
-  b.room.send('settings', { maxTurns: 60 }); // 방장 아님 → 무시돼야 함
+  a.room.send('settings', { ...defaultSettings(), maxTurns: 10, turnTimeLimitSec: null, deck: { ...defaultSettings().deck, angel: 4 } });
+  b.room.send('settings', { ...defaultSettings(), maxTurns: 60 }); // 방장 아님 → 무시돼야 함
   await sleep(300);
   check(a.lobby?.seats.length === 3, `대기실 3자리 (사람 2 + 봇 1): ${a.lobby?.seats.map((s) => s.name).join(', ')}`);
-  check(a.lobby?.settings.maxTurns === 10, '방장만 설정 변경 가능');
+  check(a.lobby?.settings.maxTurns === 10 && a.lobby.settings.deck.angel === 4, '방장만 설정 변경 가능 (턴·카드 매수)');
   check(a.lobby?.seats[0]?.host === true && b.lobby?.seats[1]?.host === false, '첫 입장자가 방장');
 
   // 시작 전 우회 입장 차단 확인용: 시작

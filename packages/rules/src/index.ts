@@ -5,5 +5,7 @@ export * from './engine';
 export * from './bot';
 export * from './rng';
 export * from './format';
+export * from './cards';
+export * from './settings';
 export * from './timing';
 export * from './protocol';

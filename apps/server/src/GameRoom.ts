@@ -4,11 +4,13 @@ import {
   botAction,
   createGame,
   currentPlayer,
-  DEFAULT_CONFIG,
+  defaultSettings,
   reduce,
   ROOM_CODE_CHARS,
   ROOM_CODE_LENGTH,
   RuleError,
+  sanitizeSettings,
+  settingsToConfig,
   timeoutAction,
   TIMING,
   type Action,
@@ -28,9 +30,6 @@ const GAME_RECONNECT_SEC = 600;
 /** 차례인 사람이 끊기면 이만큼 기다렸다가 봇이 대신 진행 (새로고침 정도는 버팀) */
 const DISCONNECT_GRACE_MS = 10_000;
 
-const TURN_OPTIONS = new Set<number | null>([10, 15, 20, 30, 45, 60, null]);
-const SCALE_OPTIONS = new Set([0.5, 1, 2, 3, 5]);
-const TIME_OPTIONS = new Set<number | null>([15, 30, 60, 90, null]);
 
 function cleanName(raw: unknown): string {
   const s = typeof raw === 'string' ? raw.trim().slice(0, 10) : '';
@@ -45,11 +44,7 @@ export class GameRoom extends Room {
   maxClients = 4;
 
   private seats: Seat[] = [];
-  private settings: RoomSettings = {
-    maxTurns: DEFAULT_CONFIG.maxTurns,
-    moneyScale: DEFAULT_CONFIG.moneyScale,
-    turnTimeLimitSec: DEFAULT_CONFIG.turnTimeLimitSec,
-  };
+  private settings: RoomSettings = defaultSettings();
   private game: GameState | null = null;
   private timer: Delayed | null = null;
   private deadlineAt: number | null = null;
@@ -61,11 +56,8 @@ export class GameRoom extends Room {
 
     this.onMessage('settings', (client, msg: ClientMessages['settings']) => {
       if (!this.isHost(client) || this.game) return;
-      if (msg.maxTurns !== undefined && TURN_OPTIONS.has(msg.maxTurns)) this.settings.maxTurns = msg.maxTurns;
-      if (msg.moneyScale !== undefined && SCALE_OPTIONS.has(msg.moneyScale)) this.settings.moneyScale = msg.moneyScale;
-      if (msg.turnTimeLimitSec !== undefined && TIME_OPTIONS.has(msg.turnTimeLimitSec)) {
-        this.settings.turnTimeLimitSec = msg.turnTimeLimitSec;
-      }
+      // 선택지에 없는 값·빠진 항목은 지금 값 유지
+      this.settings = sanitizeSettings(msg, this.settings);
       this.broadcastLobby();
     });
 
@@ -87,7 +79,7 @@ export class GameRoom extends Room {
     this.onMessage('start', (client) => {
       if (!this.isHost(client) || this.game) return;
       if (this.seats.length < 2) return this.sendError(client, '2명 이상이어야 시작할 수 있습니다');
-      const config: GameConfig = { ...DEFAULT_CONFIG, ...this.settings };
+      const config: GameConfig = settingsToConfig(this.settings);
       const seed = Math.floor(Math.random() * 2_147_483_647);
       this.game = createGame(this.seats.map((s) => ({ id: s.id, name: s.name })), seed, config);
       void this.lock();

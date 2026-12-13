@@ -1,5 +1,5 @@
 // 온라인 메시지 형식 (서버 ↔ 클라이언트 공용)
-import type { GameConfig } from './config';
+import type { RoomSettings } from './settings';
 import type { Action, GameEvent, GameState } from './types';
 
 export const ROOM_NAME = 'game';
@@ -13,8 +13,6 @@ export interface Seat {
   host: boolean;
 }
 
-/** 방장이 대기실에서 바꿀 수 있는 설정 (상세 설정은 P4) */
-export type RoomSettings = Pick<GameConfig, 'maxTurns' | 'moneyScale' | 'turnTimeLimitSec'>;
 
 export interface LobbyView {
   code: string;
@@ -37,7 +35,8 @@ export interface JoinOptions {
 
 /** 클라이언트 → 서버 */
 export interface ClientMessages {
-  settings: Partial<RoomSettings>;
+  /** 방장이 바꾼 설정 전체 (서버가 선택지 안의 값으로 거름) */
+  settings: RoomSettings;
   addBot: Record<string, never>;
   removeBot: { id: string };
   start: Record<string, never>;
