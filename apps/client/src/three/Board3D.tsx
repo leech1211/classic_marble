@@ -1,13 +1,15 @@
-import { Suspense, useEffect, useState, type ReactNode } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Canvas, useThree } from '@react-three/fiber';
+import { CanvasTexture, SRGBColorSpace, Vector3, type PerspectiveCamera } from 'three';
 import { epidemicActive, formatMoney, olympicMultiplier, type GameState } from '@classic-marble/rules';
 import { colorOf } from '../players';
 import { Building, Tile3D, Token3D } from './Pieces';
 import { Dice3D } from './Dice3D';
 import { preloadModels } from './models';
+import { VIEW_DIR } from './layout';
+import type { TileLook } from './tileTexture';
 
 preloadModels();
-import type { TileLook } from './tileTexture';
 
 interface Props {
   state: GameState;
@@ -15,36 +17,104 @@ interface Props {
   selectable?: Set<number>;
   onSelect?: (tile: number) => void;
   dice: [number, number] | null;
-  children?: ReactNode;
 }
 
-function Scene({ state, tokens, selectable, onSelect, dice, fontVersion }: Omit<Props, 'children'> & { fontVersion: number }) {
+const FOV = 30;
+const BOARD = 9.4;
+
+/** 화면 비율에 맞춰 마름모 보드가 꽉 차게: 보드 모서리 점을 화면에 투영해 가장 바깥 점이 가장자리 안에 오도록 거리를 맞춘다 */
+function CameraRig() {
+  const { camera, size } = useThree();
+  useEffect(() => {
+    const cam = camera as PerspectiveCamera;
+    const h = BOARD / 2 + 0.25;
+    const pts: Vector3[] = [];
+    for (const y of [-0.4, 0.7]) for (const [x, z] of [[h, h], [h, -h], [-h, h], [-h, -h]] as const) pts.push(new Vector3(x, y, z));
+    const dir = new Vector3(...VIEW_DIR).normalize();
+    cam.fov = FOV;
+    cam.aspect = size.width / Math.max(1, size.height);
+    let dist = 20;
+    for (let k = 0; k < 6; k++) {
+      cam.position.copy(dir).multiplyScalar(dist);
+      cam.lookAt(0, 0, 0);
+      cam.updateMatrixWorld();
+      cam.updateProjectionMatrix();
+      let m = 0;
+      for (const p of pts) {
+        const v = p.clone().project(cam);
+        m = Math.max(m, Math.abs(v.x), Math.abs(v.y));
+      }
+      dist *= m / 0.97;
+    }
+    cam.position.copy(dir).multiplyScalar(dist);
+    cam.near = 1;
+    cam.far = dist * 3;
+    cam.lookAt(0, 0, 0);
+    cam.updateProjectionMatrix();
+  }, [camera, size.width, size.height]);
+  return null;
+}
+
+/** 가운데 판의 게임 이름 (원작 로고 대신 우리 이름) */
+function useLogoTexture(fontVersion: number) {
+  const tex = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 256;
+    const ctx = c.getContext('2d')!;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 150px 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif`;
+    ctx.lineWidth = 14;
+    ctx.strokeStyle = '#8a5f34';
+    ctx.strokeText('클래식마블', 512, 128);
+    ctx.fillStyle = '#e9c89a';
+    ctx.fillText('클래식마블', 512, 128);
+    const t = new CanvasTexture(c);
+    t.colorSpace = SRGBColorSpace;
+    return t;
+  }, [fontVersion]);
+  useEffect(() => () => tex.dispose(), [tex]);
+  return tex;
+}
+
+function Scene({ state, tokens, selectable, onSelect, dice, fontVersion }: Props & { fontVersion: number }) {
   const ownerIndex = (id: string | null) => (id ? state.players.findIndex((p) => p.id === id) : -1);
   const n = state.board.length;
+  const logo = useLogoTexture(fontVersion);
 
   return (
     <>
-      <hemisphereLight args={['#ffffff', '#cbbf9f', 1.1]} />
+      <CameraRig />
+      <hemisphereLight args={['#fff6e8', '#7a5a3a', 1.15]} />
       <directionalLight
-        position={[4, 10, 6]}
-        intensity={1.7}
+        position={[-3, 11, 6]}
+        intensity={1.8}
         castShadow
         shadow-mapSize={[1024, 1024]}
-        shadow-camera-left={-6}
-        shadow-camera-right={6}
-        shadow-camera-top={6}
-        shadow-camera-bottom={-6}
+        shadow-camera-left={-7}
+        shadow-camera-right={7}
+        shadow-camera-top={7}
+        shadow-camera-bottom={-7}
         shadow-bias={-0.0008}
       />
 
-      {/* 판 */}
-      <mesh position={[0, -0.12, 0]} receiveShadow>
-        <boxGeometry args={[9.4, 0.24, 9.4]} />
-        <meshStandardMaterial color="#cdbf9f" roughness={0.95} />
+      {/* 판: 짙은 나무 테두리 + 금색 선 + 따뜻한 가운데 판 */}
+      <mesh position={[0, -0.2, 0]} receiveShadow>
+        <boxGeometry args={[BOARD + 0.5, 0.4, BOARD + 0.5]} />
+        <meshStandardMaterial color="#5a3820" roughness={0.8} />
+      </mesh>
+      <mesh position={[0, -0.01, 0]} receiveShadow>
+        <boxGeometry args={[BOARD + 0.1, 0.02, BOARD + 0.1]} />
+        <meshStandardMaterial color="#d9a441" roughness={0.5} metalness={0.2} />
       </mesh>
       <mesh position={[0, 0.005, 0]} receiveShadow>
-        <boxGeometry args={[6.9, 0.01, 6.9]} />
-        <meshStandardMaterial color="#f6f0e2" roughness={1} />
+        <boxGeometry args={[6.95, 0.01, 6.95]} />
+        <meshStandardMaterial color="#b98a5c" roughness={0.95} />
+      </mesh>
+      <mesh position={[0, 0.012, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 4]}>
+        <planeGeometry args={[5.2, 1.3]} />
+        <meshStandardMaterial map={logo} transparent opacity={0.4} roughness={1} depthWrite={false} />
       </mesh>
 
       {state.board.map((t) => {
@@ -91,8 +161,8 @@ function Scene({ state, tokens, selectable, onSelect, dice, fontVersion }: Omit<
   );
 }
 
-/** 게임 화면에서 lazy import (three는 3D 보드를 열 때만 받음) */
-export default function Board3D({ children, ...props }: Props) {
+/** 게임 화면에서 lazy import (three는 3D 보드를 열 때만 받음). 부모 크기를 꽉 채운다 */
+export default function Board3D(props: Props) {
   // 웹폰트가 늦게 오면 칸 글씨를 다시 그린다
   const [fontVersion, setFontVersion] = useState(0);
   useEffect(() => {
@@ -100,18 +170,12 @@ export default function Board3D({ children, ...props }: Props) {
   }, []);
 
   return (
-    <div className="board board3d">
-      <Canvas
-        shadows
-        dpr={[1, 2]}
-        camera={{ position: [0, 13.4, 9.6], fov: 36 }}
-        onCreated={({ camera }) => camera.lookAt(0, 0, 0.5)}
-      >
+    <div className="board3d">
+      <Canvas shadows dpr={[1, 2]} camera={{ fov: FOV, position: [10, 14, 10] }}>
         <Suspense fallback={null}>
           <Scene {...props} fontVersion={fontVersion} />
         </Suspense>
       </Canvas>
-      <div className="board3d__center">{children}</div>
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Vector3, type Group, type Mesh, type MeshStandardMaterial } from 'three';
 import { TIMING, type Level } from '@classic-marble/rules';
-import { ACCENT, TILE_SIZE, TILE_TOP, TOKEN_OFFSETS, tileXZ } from './layout';
+import { ACCENT, GROUP_COLORS, TILE_SIZE, TILE_TOP, TOKEN_OFFSETS, tileXZ, tileYaw } from './layout';
 import { lookKey, makeTileTexture, type TileLook } from './tileTexture';
 import { Model, type ModelName } from './models';
 
@@ -45,10 +45,10 @@ export function Tile3D({ look, pick, dim, fontVersion, onPick }: TileProps) {
   };
 
   return (
-    <group ref={group} position={[x, 0, z]}>
+    <group ref={group} position={[x, 0, z]} rotation-y={tileYaw(look.tile.index)}>
       <mesh position={[0, TILE_TOP / 2, 0]} castShadow receiveShadow>
         <boxGeometry args={[TILE_SIZE, TILE_TOP, TILE_SIZE]} />
-        <meshStandardMaterial color={dim ? '#a59c8c' : '#e6dcc6'} roughness={0.9} />
+        <meshStandardMaterial color={dim ? '#6d6458' : look.tile.group ? GROUP_COLORS[look.tile.group] : '#efe4cc'} roughness={0.8} />
       </mesh>
       <mesh
         rotation-x={-Math.PI / 2}
@@ -87,13 +87,15 @@ function usePopIn(dep: unknown) {
 
 export function Building({ index, level, color, tourist }: { index: number; level: Level; color: string; tourist: boolean }) {
   const [x, z] = tileXZ(index);
+  const yaw = tileYaw(index);
   const ref = usePopIn(`${level}-${color}`);
 
   const name: ModelName = tourist ? 'tourist' : (['flag', 'villa', 'building', 'hotel', 'landmark'] as const)[level];
   const shape = <Model name={name} color={color} />;
 
   return (
-    <group position={[x, TILE_TOP, z + 0.24]}>
+    // 칸의 바깥쪽 절반(글씨 아래쪽)에 세우고, 문은 카메라 쪽으로
+    <group position={[x + Math.sin(yaw) * 0.24, TILE_TOP, z + Math.cos(yaw) * 0.24]} rotation-y={Math.PI / 4}>
       <group ref={ref}>{shape}</group>
     </group>
   );

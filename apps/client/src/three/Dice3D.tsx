@@ -73,7 +73,7 @@ function Die({ value, rollKey, rest }: { value: number; rollKey: unknown; rest: 
     const g = ref.current;
     if (!g) return;
     const to = new Vector3(...rest);
-    const final = restQuat(value, (Math.random() - 0.5) * 0.8);
+    const final = restQuat(value, Math.PI / 4 + (Math.random() - 0.5) * 0.6);
     // 처음 그릴 때(재접속 등)는 굴리지 않고 놓아 둔다
     if (first.current) {
       first.current = false;
@@ -118,8 +118,9 @@ function Die({ value, rollKey, rest }: { value: number; rollKey: unknown; rest: 
   );
 }
 
-const LEFT: [number, number, number] = [-0.42, SIZE / 2, -1.55];
-const RIGHT: [number, number, number] = [0.42, SIZE / 2, -1.45];
+// 마름모 시점에서 보드 가운데 조금 위(화면 기준)에 나란히
+const LEFT: [number, number, number] = [-0.82, SIZE / 2, -0.24];
+const RIGHT: [number, number, number] = [-0.24, SIZE / 2, -0.82];
 
 export function Dice3D({ dice }: { dice: [number, number] | null }) {
   const d = dice ?? [1, 1];

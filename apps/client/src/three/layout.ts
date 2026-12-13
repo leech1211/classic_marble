@@ -23,9 +23,26 @@ export const TOKEN_OFFSETS: [number, number][] = [
   [0.2, 0.2],
 ];
 
+/** 도시 그룹 색 (진한 색, 2D 보드의 --g1~--g8과 같은 값) */
 export const GROUP_COLORS: Record<string, string> = {
-  g1: '#f28b82', g2: '#f6ae63', g3: '#f7d55c', g4: '#9ed36a',
-  g5: '#5ec6b8', g6: '#6aa8f0', g7: '#a68bf0', g8: '#e47fc4',
+  g1: '#ff5d73', g2: '#ff9334', g3: '#ffc93c', g4: '#5cc85a',
+  g5: '#22b8a7', g6: '#3f86f2', g7: '#8f5ff0', g8: '#ee55c8',
 };
 
 export const ACCENT = '#ff7a45';
+
+/** 칸 글씨가 보드 바깥에서 읽히도록 변(아래·왼쪽·위·오른쪽)마다 돌리는 각도. 모서리는 대각선(카메라 쪽) */
+export function tileYaw(index: number): number {
+  if (index % 8 === 0) return Math.PI / 4;
+  if (index < 8) return 0;
+  if (index < 16) return -Math.PI / 2;
+  if (index < 24) return Math.PI;
+  return Math.PI / 2;
+}
+
+/** 마름모 시점: 출발(오른쪽 아래 모서리)이 화면 아래쪽, 카메라는 대각선 위 */
+export const VIEW_DIR: [number, number, number] = [0.53, 0.74, 0.53];
+/** 화면 오른쪽 방향(바닥 기준) */
+export const SCREEN_RIGHT: [number, number] = [Math.SQRT1_2, -Math.SQRT1_2];
+/** 화면 위쪽 방향(바닥 기준) */
+export const SCREEN_UP: [number, number] = [-Math.SQRT1_2, -Math.SQRT1_2];

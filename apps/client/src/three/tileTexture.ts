@@ -8,10 +8,11 @@ const SIZE = 256;
 const FONT = `'Pretendard', 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif`;
 
 const KIND_BG: Record<string, string> = {
-  start: '#ffe9a8', island: '#ffe9a8', olympic: '#ffe9a8', worldTravel: '#ffe9a8',
-  tourist: '#e3f4ff', fortune: '#fff1f6', bonusGame: '#fff1f6', tax: '#ececec',
+  start: '#7fd06b', island: '#46b9e3', olympic: '#ffcf4a', worldTravel: '#8fb3ff',
+  tourist: '#e4f4ff', fortune: '#efe9ff', bonusGame: '#ffe6f3', tax: '#dcdcdc',
 };
 const KIND_LABEL: Record<string, string> = { tourist: '관광지', fortune: '포츈카드', bonusGame: '미니게임', tax: '세금' };
+const KIND_ICON: Record<string, string> = { fortune: '❓', bonusGame: '🎁', tax: '💰', tourist: '⭐' };
 const CORNER_ICON: Record<string, string> = { start: '🏁', island: '🏝️', olympic: '🏅', worldTravel: '✈️' };
 
 export interface TileLook {
@@ -51,58 +52,90 @@ export function makeTileTexture(l: TileLook): CanvasTexture {
   const ctx = canvas.getContext('2d')!;
   const t = l.tile;
   const corner = t.line === null;
+  const owned = !!l.ownerColor;
+  const BAND = 96;
 
-  ctx.fillStyle = KIND_BG[t.kind] ?? '#fffdf8';
+  ctx.save();
   roundRect(ctx, 0, 0, SIZE, SIZE, 22);
-  ctx.fill();
-
+  ctx.clip();
+  ctx.fillStyle = KIND_BG[t.kind] ?? '#fffdf8';
+  ctx.fillRect(0, 0, SIZE, SIZE);
   if (t.group) {
-    ctx.save();
-    roundRect(ctx, 0, 0, SIZE, SIZE, 22);
-    ctx.clip();
+    // 도시: 위쪽은 그룹 색 띠 + 흰 이름, 아래는 가격(땅을 사면 건물이 서는 자리)
     ctx.fillStyle = GROUP_COLORS[t.group] ?? '#ccc';
-    ctx.fillRect(0, 0, SIZE, 50);
-    ctx.restore();
+    ctx.fillRect(0, 0, SIZE, BAND);
+    ctx.fillStyle = owned ? tint(l.ownerColor!, 0.82) : '#fffdf8';
+    ctx.fillRect(0, BAND, SIZE, SIZE - BAND);
+  } else if (!corner) {
+    ctx.fillStyle = '#ffffff55';
+    ctx.fillRect(0, BAND, SIZE, SIZE - BAND);
   }
+  ctx.restore();
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#2b2b2b';
 
   if (corner) {
-    ctx.font = `80px ${FONT}`;
-    ctx.fillText(CORNER_ICON[t.kind] ?? '', SIZE / 2, 100);
-    fitText(ctx, t.name, 188, 44, 800, SIZE - 30);
+    ctx.font = `86px ${FONT}`;
+    ctx.fillText(CORNER_ICON[t.kind] ?? '', SIZE / 2, 98);
+    ctx.fillStyle = '#ffffff';
+    ctx.shadowColor = '#0006';
+    ctx.shadowBlur = 6;
+    fitText(ctx, t.name, 196, 50, 900, SIZE - 30);
+    ctx.shadowBlur = 0;
+  } else if (t.group) {
+    ctx.fillStyle = '#ffffff';
+    ctx.shadowColor = '#0005';
+    ctx.shadowBlur = 5;
+    fitText(ctx, t.name, BAND / 2 + 2, 48, 900, SIZE - 24);
+    ctx.shadowBlur = 0;
+    if (l.priceText && !owned) {
+      ctx.fillStyle = '#3a2a1f';
+      fitText(ctx, l.priceText, 176, 40, 800, SIZE - 30);
+    }
   } else {
-    // 땅을 가지면 아래쪽에 건물이 서므로 이름을 위로 올린다
-    const owned = !!l.ownerColor;
-    fitText(ctx, t.name, owned ? 74 : 112, owned ? 40 : 46, 800, SIZE - 28);
-    const sub = owned ? null : KIND_LABEL[t.kind] ?? null;
-    ctx.fillStyle = '#2b2b2b99';
-    if (sub) fitText(ctx, sub, 166, 30, 600, SIZE - 30);
-    if (l.priceText && !owned) fitText(ctx, l.priceText, sub ? 206 : 172, 30, 600, SIZE - 30);
+    // 관광지·포츈카드·미니게임·세금: 이름 + 큰 아이콘
+    ctx.fillStyle = '#3a2a1f';
+    fitText(ctx, t.name, BAND / 2 + 2, 44, 900, SIZE - 24);
+    if (!owned) {
+      ctx.font = `72px ${FONT}`;
+      ctx.fillText(KIND_ICON[t.kind] ?? '', SIZE / 2, 162);
+      ctx.fillStyle = '#3a2a1f99';
+      const sub = l.priceText ?? KIND_LABEL[t.kind];
+      if (sub) fitText(ctx, sub, 226, 26, 700, SIZE - 30);
+    }
   }
 
-  if (l.ownerColor) {
-    ctx.strokeStyle = l.ownerColor;
-    ctx.lineWidth = 18;
-    roundRect(ctx, 9, 9, SIZE - 18, SIZE - 18, 16);
+  if (owned) {
+    ctx.strokeStyle = l.ownerColor!;
+    ctx.lineWidth = 20;
+    roundRect(ctx, 10, 10, SIZE - 20, SIZE - 20, 16);
     ctx.stroke();
   }
   if (l.olympic) {
-    ctx.fillStyle = '#b8860b';
-    ctx.font = `900 40px ${FONT}`;
+    ctx.fillStyle = '#ffd84a';
+    ctx.strokeStyle = '#7a4b00';
+    ctx.lineWidth = 6;
+    ctx.font = `900 44px ${FONT}`;
     ctx.textAlign = 'right';
-    ctx.fillText(`×${l.olympic}`, SIZE - 22, 78);
+    ctx.strokeText(`×${l.olympic}`, SIZE - 20, BAND + 34);
+    ctx.fillText(`×${l.olympic}`, SIZE - 20, BAND + 34);
   }
   if (l.epidemic) {
     ctx.font = `44px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('🦠', 20, 214);
+    ctx.fillText('🦠', 20, BAND + 34);
   }
 
   const tex = new CanvasTexture(canvas);
   tex.colorSpace = SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;
+}
+
+/** 색을 흰색 쪽으로 섞는다 (amount 0 = 원래 색, 1 = 흰색) */
+function tint(hex: string, amount: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const mix = (c: number) => Math.round(c + (255 - c) * amount);
+  return `rgb(${mix((n >> 16) & 255)}, ${mix((n >> 8) & 255)}, ${mix(n & 255)})`;
 }
