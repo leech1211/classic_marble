@@ -1,10 +1,11 @@
-// 보드 위 물체: 칸, 건물(임시 도형), 말
+// 보드 위 물체: 칸, 건물, 말 (건물·말은 Sculta로 만든 GLB)
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Vector3, type Group, type Mesh, type MeshStandardMaterial } from 'three';
 import { TIMING, type Level } from '@classic-marble/rules';
 import { ACCENT, TILE_SIZE, TILE_TOP, TOKEN_OFFSETS, tileXZ } from './layout';
 import { lookKey, makeTileTexture, type TileLook } from './tileTexture';
+import { Model, type ModelName } from './models';
 
 // ───────── 칸 ─────────
 
@@ -64,7 +65,7 @@ export function Tile3D({ look, pick, dim, fontVersion, onPick }: TileProps) {
   );
 }
 
-// ───────── 건물 (임시 도형, P5 2단계에서 Sculta 모델로 교체) ─────────
+// ───────── 건물 (Sculta 모델) ─────────
 
 function usePopIn(dep: unknown) {
   const ref = useRef<Group>(null);
@@ -84,101 +85,12 @@ function usePopIn(dep: unknown) {
   return ref;
 }
 
-const WHITE = '#fbf7ef';
-
 export function Building({ index, level, color, tourist }: { index: number; level: Level; color: string; tourist: boolean }) {
   const [x, z] = tileXZ(index);
   const ref = usePopIn(`${level}-${color}`);
-  const body = { color, roughness: 0.6 } as const;
 
-  let shape: JSX.Element;
-  if (tourist || level === 0) {
-    // 깃발: 땅문서·관광지
-    shape = (
-      <group>
-        <mesh position={[0, 0.22, 0]} castShadow>
-          <cylinderGeometry args={[0.015, 0.015, 0.44, 8]} />
-          <meshStandardMaterial color="#8a7a66" />
-        </mesh>
-        <mesh position={[0.1, 0.36, 0]} castShadow>
-          <boxGeometry args={[0.2, 0.13, 0.02]} />
-          <meshStandardMaterial {...body} />
-        </mesh>
-        {tourist && (
-          <mesh position={[0, 0.46, 0]}>
-            <sphereGeometry args={[0.035, 12, 12]} />
-            <meshStandardMaterial color="#ffd54a" metalness={0.4} roughness={0.3} />
-          </mesh>
-        )}
-      </group>
-    );
-  } else if (level === 1) {
-    // 별장: 집 + 지붕
-    shape = (
-      <group>
-        <mesh position={[0, 0.08, 0]} castShadow>
-          <boxGeometry args={[0.28, 0.16, 0.22]} />
-          <meshStandardMaterial {...body} />
-        </mesh>
-        <mesh position={[0, 0.23, 0]} rotation-y={Math.PI / 4} castShadow>
-          <coneGeometry args={[0.24, 0.16, 4]} />
-          <meshStandardMaterial color={WHITE} roughness={0.7} />
-        </mesh>
-      </group>
-    );
-  } else if (level === 2) {
-    // 빌딩
-    shape = (
-      <group>
-        <mesh position={[0, 0.19, 0]} castShadow>
-          <boxGeometry args={[0.22, 0.38, 0.22]} />
-          <meshStandardMaterial {...body} />
-        </mesh>
-        <mesh position={[0, 0.4, 0]} castShadow>
-          <boxGeometry args={[0.25, 0.04, 0.25]} />
-          <meshStandardMaterial color={WHITE} />
-        </mesh>
-      </group>
-    );
-  } else if (level === 3) {
-    // 호텔: 넓고 높은 건물 + 띠
-    shape = (
-      <group>
-        <mesh position={[0, 0.25, 0]} castShadow>
-          <boxGeometry args={[0.36, 0.5, 0.22]} />
-          <meshStandardMaterial {...body} />
-        </mesh>
-        {[0.16, 0.3, 0.44].map((y) => (
-          <mesh key={y} position={[0, y, 0.112]}>
-            <boxGeometry args={[0.3, 0.035, 0.005]} />
-            <meshStandardMaterial color={WHITE} />
-          </mesh>
-        ))}
-        <mesh position={[0, 0.52, 0]} castShadow>
-          <boxGeometry args={[0.4, 0.04, 0.26]} />
-          <meshStandardMaterial color={WHITE} />
-        </mesh>
-      </group>
-    );
-  } else {
-    // 랜드마크: 탑 + 금색 꼭대기
-    shape = (
-      <group>
-        <mesh position={[0, 0.06, 0]} castShadow>
-          <cylinderGeometry args={[0.2, 0.22, 0.12, 20]} />
-          <meshStandardMaterial {...body} />
-        </mesh>
-        <mesh position={[0, 0.34, 0]} castShadow>
-          <cylinderGeometry args={[0.09, 0.14, 0.44, 16]} />
-          <meshStandardMaterial {...body} />
-        </mesh>
-        <mesh position={[0, 0.66, 0]} castShadow>
-          <coneGeometry args={[0.11, 0.22, 16]} />
-          <meshStandardMaterial color="#ffc93c" metalness={0.5} roughness={0.25} />
-        </mesh>
-      </group>
-    );
-  }
+  const name: ModelName = tourist ? 'tourist' : (['flag', 'villa', 'building', 'hotel', 'landmark'] as const)[level];
+  const shape = <Model name={name} color={color} />;
 
   return (
     <group position={[x, TILE_TOP, z + 0.24]}>
@@ -260,21 +172,9 @@ export function Token3D({ slot, tile, boardSize, color, active, visible }: Token
     if (ring.current) ring.current.scale.setScalar(1 + 0.12 * Math.sin(clock.elapsedTime * 4));
   });
 
-  const mat = { color, roughness: 0.35, metalness: 0.05 } as const;
   return (
     <group ref={ref} visible={visible}>
-      <mesh position={[0, 0.03, 0]} castShadow>
-        <cylinderGeometry args={[0.12, 0.13, 0.06, 24]} />
-        <meshStandardMaterial {...mat} />
-      </mesh>
-      <mesh position={[0, 0.17, 0]} castShadow>
-        <cylinderGeometry args={[0.05, 0.1, 0.22, 24]} />
-        <meshStandardMaterial {...mat} />
-      </mesh>
-      <mesh position={[0, 0.32, 0]} castShadow>
-        <sphereGeometry args={[0.085, 24, 24]} />
-        <meshStandardMaterial {...mat} />
-      </mesh>
+      <Model name="pawn" color={color} />
       {active && (
         <mesh ref={ring} rotation-x={-Math.PI / 2} position={[0, 0.005, 0]}>
           <ringGeometry args={[0.15, 0.19, 32]} />

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Lobby, type LobbyResult } from './Lobby';
 import { LocalGame } from './LocalGame';
 import { OnlinePlay } from './online/OnlinePlay';
@@ -11,9 +11,16 @@ const roomParam = new URLSearchParams(location.search).get('room')?.toUpperCase(
 // 초대 링크로 왔거나 새로고침 전 온라인 방에 있었다면 바로 온라인으로
 const initialMode: Mode = roomParam || sessionStorage.getItem('cm-reconnect') ? 'online' : 'home';
 
+// 개발 서버에서만: 주소 뒤 ?models → Sculta 모델 미리보기
+const ModelShowcase = import.meta.env.DEV && new URLSearchParams(location.search).has('models')
+  ? lazy(() => import('./three/ModelShowcase'))
+  : null;
+
 export function App() {
   const [mode, setMode] = useState<Mode>(initialMode);
   const [setup, setSetup] = useState<LobbyResult | null>(null);
+
+  if (ModelShowcase) return <Suspense fallback={null}><ModelShowcase /></Suspense>;
 
   return (
     <main className="app">

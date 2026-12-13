@@ -1,9 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { epidemicActive, formatMoney, olympicMultiplier, type GameState } from '@classic-marble/rules';
 import { colorOf } from '../players';
 import { Building, Tile3D, Token3D } from './Pieces';
 import { Dice3D } from './Dice3D';
+import { preloadModels } from './models';
+
+preloadModels();
 import type { TileLook } from './tileTexture';
 
 interface Props {
@@ -104,7 +107,9 @@ export default function Board3D({ children, ...props }: Props) {
         camera={{ position: [0, 13.4, 9.6], fov: 36 }}
         onCreated={({ camera }) => camera.lookAt(0, 0, 0.5)}
       >
-        <Scene {...props} fontVersion={fontVersion} />
+        <Suspense fallback={null}>
+          <Scene {...props} fontVersion={fontVersion} />
+        </Suspense>
       </Canvas>
       <div className="board3d__center">{children}</div>
     </div>
