@@ -3,6 +3,8 @@
 import type { GameEvent } from './types';
 
 export const TIMING = {
+  /** 통행료·인수처럼 플레이어끼리 큰돈이 오가는 지폐 연출 */
+  moneyMs: 900,
   diceMs: 900,
   stepMs: 170,
   teleportMs: 300,
@@ -18,6 +20,7 @@ export function animDurationMs(events: readonly GameEvent[]): number {
     else if (e.type === 'move') ms += e.steps * TIMING.stepMs;
     else if (e.type === 'teleport') ms += TIMING.teleportMs;
     else if (e.type === 'card') ms += TIMING.cardMs;
+    else if ((e.type === 'toll' || e.type === 'takeover') && (e.type === 'toll' ? e.amount : e.cost) > 0) ms += TIMING.moneyMs;
   }
   return ms;
 }

@@ -447,3 +447,71 @@ button:disabled { cursor: default; }
   .hud-center { top: auto; bottom: 10px; width: min(440px, 94%); }
   .hud-center .card-reveal { top: auto; bottom: 100%; }
 }
+
+/* ── 지폐 연출 ── */
+.money-layer { position: absolute; inset: 0; pointer-events: none; z-index: 8; overflow: hidden; }
+.bill {
+  position: absolute; left: -17px; top: -9px; width: 34px; height: 18px; border-radius: 3px;
+  background:
+    radial-gradient(circle at 50% 50%, #e9ffd9 0 4px, transparent 4.5px),
+    radial-gradient(circle at 50% 50%, transparent 0 6px, #2f8a3a 6px 7px, transparent 7.5px),
+    linear-gradient(#7fd36b, #46a94a);
+  box-shadow: inset 0 0 0 1.5px #2f7d34, inset 0 0 0 3px #a9eb8f, 0 2px 4px #0006;
+  will-change: transform, opacity;
+}
+
+/* ── 카드 현금 변화 ── */
+.pcard--up { animation: cardUp 0.6s; }
+.pcard--down { animation: cardDown 0.5s; }
+@keyframes cardUp { 30% { box-shadow: inset 0 0 0 3px #7fe36b, 0 0 24px #7fe36b; } }
+@keyframes cardDown { 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); box-shadow: inset 0 0 0 3px #ff5d5d, 0 0 20px #ff5d5d; } 60% { transform: translateX(-2px); } }
+.pcard__delta {
+  position: absolute; right: 12px; top: 4px; pointer-events: none;
+  font-weight: 900; font-size: 1.15em; paint-order: stroke; -webkit-text-stroke: 3px #0009;
+  animation: deltaUp 1.6s ease-out forwards;
+}
+.pcard--bl .pcard__delta, .pcard--br .pcard__delta { top: auto; bottom: 100%; }
+.pcard__delta.plus { color: #8dff7a; }
+.pcard__delta.minus { color: #ff7a7a; }
+@keyframes deltaUp { from { transform: translateY(6px) scale(0.8); opacity: 0; } 15% { transform: none; opacity: 1; } 75% { opacity: 1; } to { transform: translateY(-26px); opacity: 0; } }
+.pcard__stack { position: relative; width: 24px; height: 16px; flex: none; }
+.pcard__stack i {
+  position: absolute; left: 0; width: 22px; height: 9px; border-radius: 2px;
+  background: linear-gradient(#8fe07a, #4eae4f); box-shadow: inset 0 0 0 1px #2f7d34, 0 1px 0 #0005;
+}
+.pcard__money--cash { align-items: center; }
+
+/* ── 가로로 돌려 주세요 ── */
+.rotate {
+  position: fixed; inset: 0; z-index: 50; display: grid; place-content: center; justify-items: center; gap: 14px;
+  background: radial-gradient(ellipse at 50% 40%, #6e4b30, #1f140c); color: #fff; text-align: center; font-size: 1.2em; font-weight: 800;
+}
+.rotate p { margin: 0; }
+.rotate__phone { font-size: 64px; animation: turn 1.8s ease-in-out infinite; }
+@keyframes turn { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+
+/* ── 폰 가로 화면(높이가 낮음): 카드·굴리기를 작게 ── */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .pcard { width: 168px; padding: 4px 6px 4px 4px; gap: 5px; font-size: 11px; border-radius: 10px; }
+  .pcard__face { width: 34px; height: 34px; }
+  .pcard__initial { font-size: 15px; }
+  .pcard__rank { font-size: 9px; bottom: -5px; }
+  .pcard--tl, .pcard--tr { top: 6px; } .pcard--bl, .pcard--br { bottom: 6px; }
+  .pcard--tl, .pcard--bl { left: 6px; } .pcard--tr, .pcard--br { right: 6px; }
+  .pcard--active { transform: scale(1.02); }
+  .pcard__status { display: none; }
+  .plaque { top: 4px; transform: translateX(-50%); padding: 2px 12px 3px; min-width: 110px; }
+  .plaque__turn { font-size: 0.72em; }
+  .hud-center .card-reveal { transform: scale(0.7); transform-origin: 50% 100%; }
+  .stage__board { inset: 30px 0 0 0; }
+  .plaque__pot { font-size: 1.05em; }
+  .hud-center { top: 44%; width: min(360px, 52%); gap: 3px; font-size: 13px; }
+  .roll__gauge { width: 170px; }
+  .roll__row { margin-top: -40px; gap: 10px; }
+  .roll-btn { width: 70px; height: 70px; font-size: 0.9em; }
+  .parity { width: 42px; height: 42px; }
+  .roll__hint { display: none; }
+  .tools { right: 6px; gap: 6px; } .tool { width: 34px; height: 34px; }
+  .hud-center .panel { padding: 6px 10px; }
+  .game--2d .board { --size: min(100cqh - 4px, 100cqw - 2 * 168px - 20px); }
+}

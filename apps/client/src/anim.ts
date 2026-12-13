@@ -1,6 +1,7 @@
 import { describeEvent, TIMING, type CardId, type GameEvent, type GameState } from '@classic-marble/rules';
 import { eventSound } from './audio/events';
 import { play } from './audio/sfx';
+import { emitMoney, type MoneyFx } from './hud/fx';
 
 export interface LogLine {
   id: number;
@@ -58,6 +59,8 @@ export async function playEvents(
     const text = describeEvent(after, e);
     if (text) lines.push({ id: ++logSeq, text, turnStart: e.type === 'turnStart' });
     eventSound(e, after, sinks.isMine ?? (() => false));
+    const money = moneyOf(e, after.config.startMoney);
+    if (money) emitMoney(money);
 
     if (e.type === 'dice') {
       sinks.setDice(e.dice);
@@ -75,6 +78,8 @@ export async function playEvents(
       sinks.setCard(e.card);
       await sleep(TIMING.cardMs);
       sinks.setCard(null);
+    } else if ((e.type === 'toll' && e.amount > 0) || (e.type === 'takeover' && e.cost > 0)) {
+      await sleep(TIMING.moneyMs);
     } else if (e.type === 'teleport') {
       const i = indexOf(e.player);
       sinks.setTokens((t) => t.map((v, j) => (j === i ? e.to : v)));
@@ -82,4 +87,24 @@ export async function playEvents(
     }
   }
   return lines;
+}
+
+/** 돈이 오가는 사건 → 지폐가 날아갈 출발·도착 */
+function moneyOf(e: GameEvent, scale: number): MoneyFx | null {
+  const me = (id: string) => ({ player: id });
+  switch (e.type) {
+    case 'toll': return { from: me(e.from), to: me(e.to), amount: e.amount, scale };
+    case 'takeover': return { from: me(e.player), to: me(e.from), amount: e.cost, scale };
+    case 'salary': return { from: 'bank', to: me(e.player), amount: e.amount, scale };
+    case 'buy': case 'build': return { from: me(e.player), to: 'bank', amount: e.cost, scale };
+    case 'sell': return { from: 'bank', to: me(e.player), amount: e.amount, scale };
+    case 'tax': return { from: me(e.player), to: 'pot', amount: e.amount, scale };
+    case 'travel': return { from: me(e.player), to: 'bank', amount: e.cost, scale };
+    case 'forcedSale': return { from: 'bank', to: me(e.owner), amount: e.amount, scale };
+    case 'bonusGame': return e.won ? { from: 'bank', to: me(e.player), amount: e.bet, scale } : { from: me(e.player), to: 'bank', amount: e.bet, scale };
+    case 'cardMoney':
+      if (e.amount < 0) return { from: me(e.player), to: 'pot', amount: -e.amount, scale };
+      return { from: e.card === 'taxRefund' ? 'pot' : 'bank', to: me(e.player), amount: e.amount, scale };
+    default: return null;
+  }
 }

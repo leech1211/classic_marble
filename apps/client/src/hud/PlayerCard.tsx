@@ -1,6 +1,9 @@
 // 보드 네 귀퉁이의 플레이어 카드: 얼굴(색 원 + 첫 글자), 순위, 총자산·현금, 상태
+// 현금이 바뀌면 숫자가 굴러가고 +/− 금액이 떠오르며, 현금 규모만큼 지폐 다발이 쌓여 보인다.
+import { useEffect, useRef, useState } from 'react';
 import { assetValue, CARDS, formatMoney, type GameState } from '@classic-marble/rules';
 import { colorOf } from '../players';
+import { useCountUp } from './useCountUp';
 
 export type Corner = 'tl' | 'tr' | 'bl' | 'br';
 
@@ -15,13 +18,47 @@ interface Props {
   secs: number | null;
 }
 
+interface Delta {
+  id: number;
+  amount: number;
+}
+
+let deltaSeq = 0;
+
 export function PlayerCard({ state, index, rank, corner, me, bot, secs }: Props) {
   const p = state.players[index]!;
   const active = index === state.current && state.phase.kind !== 'gameOver';
   const color = colorOf(index);
+  const total = assetValue(state, p.id);
+  const cash = useCountUp(p.cash);
+  const assets = useCountUp(total);
+
+  // 현금 변화 → 떠오르는 금액
+  const [deltas, setDeltas] = useState<Delta[]>([]);
+  const prevCash = useRef(p.cash);
+  const [mood, setMood] = useState<'' | 'up' | 'down'>('');
+  useEffect(() => {
+    const d = p.cash - prevCash.current;
+    prevCash.current = p.cash;
+    if (d === 0) return;
+    const id = ++deltaSeq;
+    setDeltas((list) => [...list, { id, amount: d }]);
+    setMood(d > 0 ? 'up' : 'down');
+    const t1 = setTimeout(() => setDeltas((list) => list.filter((x) => x.id !== id)), 1600);
+    const t2 = setTimeout(() => setMood(''), 600);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [p.cash]);
+
+  // 현금 지폐 다발: 시작 자금 대비 0~8묶음
+  const stacks = Math.max(0, Math.min(8, Math.ceil((p.cash / Math.max(1, state.config.startMoney)) * 3)));
+
   return (
     <div
-      className={`pcard pcard--${corner}${active ? ' pcard--active' : ''}${p.bankrupt ? ' pcard--out' : ''}`}
+      data-pid={p.id}
+      className={`pcard pcard--${corner}${active ? ' pcard--active' : ''}${p.bankrupt ? ' pcard--out' : ''}${mood ? ` pcard--${mood}` : ''}`}
       style={{ ['--pc' as string]: color }}
     >
       <div className="pcard__face">
@@ -36,11 +73,15 @@ export function PlayerCard({ state, index, rank, corner, me, bot, secs }: Props)
         </div>
         <div className="pcard__money">
           <span>총자산</span>
-          <b>{formatMoney(assetValue(state, p.id))}</b>
+          <b>{formatMoney(Math.round(assets))}</b>
         </div>
         <div className="pcard__money pcard__money--cash">
-          <span>현금</span>
-          <b>{formatMoney(p.cash)}</b>
+          <span className="pcard__stack" title="현금">
+            {Array.from({ length: stacks }, (_, k) => (
+              <i key={k} style={{ bottom: k * 2.5 }} />
+            ))}
+          </span>
+          <b>{formatMoney(Math.round(cash))}</b>
         </div>
         <div className="pcard__status">
           {p.islandTurns > 0 && <span title="무인도">🏝️{p.islandTurns}</span>}
@@ -50,6 +91,12 @@ export function PlayerCard({ state, index, rank, corner, me, bot, secs }: Props)
           ))}
         </div>
       </div>
+      {deltas.map((d) => (
+        <span key={d.id} className={`pcard__delta ${d.amount > 0 ? 'plus' : 'minus'}`}>
+          {d.amount > 0 ? '+' : '−'}
+          {formatMoney(Math.abs(d.amount))}
+        </span>
+      ))}
     </div>
   );
 }

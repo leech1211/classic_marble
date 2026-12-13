@@ -7,6 +7,8 @@ import { wantMusic } from './audio/music';
 import { ActionPanel, selectableTiles, tileAction } from './ActionPanel';
 import { cornerOf, PlayerCard, ranks } from './hud/PlayerCard';
 import { Celebration } from './hud/Celebration';
+import { MoneyLayer } from './hud/MoneyLayer';
+import { goLandscape, RotateHint } from './hud/Landscape';
 import type { GameController } from './anim';
 
 const Board3D = lazy(() => import('./three/Board3D'));
@@ -64,6 +66,14 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
   const track = over ? null : tense ? 'tense' : 'game';
   useEffect(() => wantMusic(track), [track]);
   useEffect(() => () => wantMusic('lobby'), []);
+
+  // 폰: 게임 화면에서 처음 누를 때 전체 화면 + 가로 고정 시도 (브라우저가 사용자 동작을 요구함)
+  useEffect(() => {
+    if (!matchMedia('(pointer: coarse)').matches) return;
+    const once = () => void goLandscape();
+    window.addEventListener('pointerdown', once, { once: true });
+    return () => window.removeEventListener('pointerdown', once);
+  }, []);
 
   const onSelect = (tile: number) => {
     const a = tileAction(state, tile);
@@ -165,7 +175,9 @@ export function GameScreen({ ctl, onExit, gameOverAction, header }: Props) {
           </aside>
         )}
 
+        <MoneyLayer />
         <Celebration state={state} />
+        <RotateHint />
       </div>
     </div>
   );
