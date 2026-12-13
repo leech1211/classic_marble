@@ -5,6 +5,7 @@ import { WORLD_MAP, isOwnable, type Tile } from './board';
 import { DEFAULT_CONFIG, olympicMultiplier, scaled, type GameConfig } from './config';
 import { nextRandom } from './rng';
 import {
+  LEVEL_NAMES,
   RuleError,
   type Action,
   type GameEvent,
@@ -45,6 +46,7 @@ export function createGame(
       name: p.name,
       cash: scaled(config, config.startMoney),
       position: 0,
+      laps: 0,
       bankrupt: false,
       islandTurns: 0,
       doublesInRow: 0,
@@ -125,17 +127,29 @@ export function ownedTiles(s: GameState, playerId: PlayerId): number[] {
   return s.tiles.flatMap((t, i) => (t.owner === playerId ? [i] : []));
 }
 
-/** 도착(재방문) 시 지을 수 있는 최고 단계 */
-function maxBuildLevel(s: GameState, tileIndex: number): Level {
+/** 바퀴 수에 따른 한 번에 지을 수 있는 최고 단계 (땅~호텔) */
+export function lapBuildLimit(s: GameState, playerId: PlayerId): Level {
+  const p = s.players.find((x) => x.id === playerId)!;
+  const list = s.config.buildLimitByLap;
+  const v = list[Math.min(p.laps, list.length - 1)] ?? 3;
+  return Math.max(0, Math.min(3, v)) as Level;
+}
+
+/** 이 칸에서 지금 지을 수 있는 최고 단계. 랜드마크는 호텔이 이미 있을 때(재방문)만 */
+export function maxBuildLevel(s: GameState, tileIndex: number, playerId: PlayerId): Level {
+  const tile = s.board[tileIndex]!;
+  if (tile.kind === 'tourist') return 0;
   const level = s.tiles[tileIndex]!.level;
-  if (!s.config.landmarkNeedsRevisit) return 4;
-  return level === 3 ? 4 : 3;
+  if (level === 3 && s.tiles[tileIndex]!.owner === playerId) return 4;
+  const cap = lapBuildLimit(s, playerId);
+  if (!s.config.landmarkNeedsRevisit && cap === 3) return 4;
+  return cap;
 }
 
 /** 출발 칸에서 건설할 수 있는 내 도시 */
 export function startBuildTargets(s: GameState, playerId: PlayerId): number[] {
   return ownedTiles(s, playerId).filter(
-    (i) => s.board[i]!.kind === 'city' && maxBuildLevel(s, i) > s.tiles[i]!.level,
+    (i) => s.board[i]!.kind === 'city' && maxBuildLevel(s, i, playerId) > s.tiles[i]!.level,
   );
 }
 
@@ -205,7 +219,7 @@ function handle(c: Ctx, a: Action): void {
       if (ph.kind !== 'awaitBuy') fail('살 수 있는 칸이 아닙니다');
       const tile = s.board[ph.tile]!;
       if (tile.kind === 'tourist' && a.level !== 0) fail('관광지에는 건물을 지을 수 없습니다');
-      if (a.level < 0 || a.level > 3) fail('처음 살 때는 호텔까지 지을 수 있습니다');
+      if (a.level < 0 || a.level > ph.maxLevel) fail(`이번 바퀴에는 ${LEVEL_NAMES[ph.maxLevel]}까지 지을 수 있습니다`);
       const cost = buildCost(s, ph.tile, -1, a.level);
       if (p.cash < cost) fail('돈이 부족합니다');
       p.cash -= cost;
@@ -238,7 +252,7 @@ function handle(c: Ctx, a: Action): void {
       ts.owner = p.id;
       c.ev.push({ type: 'takeover', player: p.id, from: owner.id, tile: ph.tile, cost: ph.cost });
       if (checkMonopoly(c, p.id)) return;
-      const max = maxBuildLevel(s, ph.tile);
+      const max = maxBuildLevel(s, ph.tile, p.id);
       if (max > ts.level && p.cash >= levelCost(s, ph.tile, (ts.level + 1) as Level)) {
         s.phase = { kind: 'awaitBuild', tile: ph.tile, maxLevel: max };
         return;
@@ -271,7 +285,7 @@ function handle(c: Ctx, a: Action): void {
       }
       if (ph.kind === 'awaitStartBuild') {
         if (!startBuildTargets(s, p.id).includes(a.tile)) fail('건설할 수 없는 칸입니다');
-        s.phase = { kind: 'awaitBuild', tile: a.tile, maxLevel: maxBuildLevel(s, a.tile) };
+        s.phase = { kind: 'awaitBuild', tile: a.tile, maxLevel: maxBuildLevel(s, a.tile, p.id) };
         return;
       }
       return fail('지금은 칸을 고를 수 없습니다');
@@ -387,6 +401,7 @@ function paySalary(c: Ctx): void {
   const p = currentPlayer(c.s);
   const amount = scaled(c.s.config, c.s.config.salary);
   p.cash += amount;
+  p.laps += 1;
   c.ev.push({ type: 'salary', player: p.id, amount });
 }
 
@@ -445,13 +460,13 @@ function landOn(c: Ctx): void {
     case 'tourist': {
       if (ts.owner === null) {
         if (p.cash >= levelCost(s, idx, 0)) {
-          s.phase = { kind: 'awaitBuy', tile: idx };
+          s.phase = { kind: 'awaitBuy', tile: idx, maxLevel: maxBuildLevel(s, idx, p.id) === 4 ? 3 : maxBuildLevel(s, idx, p.id) };
           return;
         }
         return endTurn(c);
       }
       if (ts.owner === p.id) {
-        const max = maxBuildLevel(s, idx);
+        const max = maxBuildLevel(s, idx, p.id);
         if (tile.kind === 'city' && max > ts.level && p.cash >= levelCost(s, idx, (ts.level + 1) as Level)) {
           s.phase = { kind: 'awaitBuild', tile: idx, maxLevel: max };
           return;

@@ -45,8 +45,7 @@ export function botAction(s: GameState): Action {
     }
 
     case 'awaitBuy': {
-      const isTourist = s.board[ph.tile]!.kind === 'tourist';
-      const level = bestAffordable(s, ph.tile, -1, isTourist ? 0 : 3, p.cash);
+      const level = bestAffordable(s, ph.tile, -1, ph.maxLevel, p.cash);
       return level === null ? { type: 'SKIP' } : { type: 'BUY', level };
     }
 

@@ -46,6 +46,11 @@ export interface GameConfig {
   islandMaxTurns: number;
   islandEscapeCost: number;
   worldTravelCost: number;
+  /**
+   * 바퀴별 한 번에 지을 수 있는 최고 단계 (index = 완주한 바퀴 수, 마지막 값이 이후 계속 적용).
+   * 기본: 첫 바퀴 별장(1), 두 번째 바퀴 빌딩(2), 세 번째 바퀴부터 호텔(3)
+   */
+  buildLimitByLap: number[];
   /** 랜드마크: 호텔까지 지은 뒤 재방문 시 건설 */
   landmarkNeedsRevisit: boolean;
   win: {
@@ -84,6 +89,7 @@ export const DEFAULT_CONFIG: GameConfig = {
   islandMaxTurns: 3,
   islandEscapeCost: 200_000,
   worldTravelCost: 200_000,
+  buildLimitByLap: [1, 2, 3],
   landmarkNeedsRevisit: true,
   win: {
     lineMonopoly: true,

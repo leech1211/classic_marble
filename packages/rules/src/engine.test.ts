@@ -25,14 +25,42 @@ function act(s: GameState, id: PlayerId, a: Action, dice?: [number, number]) {
 }
 
 describe('구매·건설', () => {
-  it('빈 도시에 도착하면 구매하고 건물까지 지을 수 있다', () => {
+  it('첫 바퀴에는 한 번에 별장까지 살 수 있다', () => {
     let s = newGame();
     s = act(s, 'A', { type: 'ROLL' }, [1, 2]).state; // 0 → 3 베이징
-    expect(s.phase).toEqual({ kind: 'awaitBuy', tile: 3 });
-    s = act(s, 'A', { type: 'BUY', level: 2 }).state;
-    expect(s.tiles[3]).toMatchObject({ owner: 'A', level: 2, invested: 60_000 + 30_000 + 60_000 });
-    expect(player(s, 'A').cash).toBe(2_000_000 - 150_000);
+    expect(s.phase).toEqual({ kind: 'awaitBuy', tile: 3, maxLevel: 1 });
+    expect(() => act(s, 'A', { type: 'BUY', level: 2 })).toThrow(RuleError);
+    s = act(s, 'A', { type: 'BUY', level: 1 }).state;
+    expect(s.tiles[3]).toMatchObject({ owner: 'A', level: 1, invested: 60_000 + 30_000 });
+    expect(player(s, 'A').cash).toBe(2_000_000 - 90_000);
     expect(s.current).toBe(1);
+  });
+
+  it('두 번째 바퀴는 빌딩까지, 세 번째 바퀴부터 호텔까지', () => {
+    let s = edit(newGame(), (g) => { g.players[0]!.laps = 1; });
+    s = act(s, 'A', { type: 'ROLL' }, [1, 2]).state;
+    expect(s.phase).toEqual({ kind: 'awaitBuy', tile: 3, maxLevel: 2 });
+
+    s = edit(newGame(), (g) => { g.players[0]!.laps = 5; });
+    s = act(s, 'A', { type: 'ROLL' }, [1, 2]).state;
+    expect(s.phase).toEqual({ kind: 'awaitBuy', tile: 3, maxLevel: 3 });
+    s = act(s, 'A', { type: 'BUY', level: 3 }).state;
+    expect(s.tiles[3]!.invested).toBe(60_000 + 30_000 + 60_000 + 90_000);
+  });
+
+  it('출발을 지나면 바퀴 수가 늘어 건설 한도가 오른다', () => {
+    let s = edit(newGame(), (g) => { own(g, 'A', 1, 1); g.players[0]!.position = 29; });
+    s = act(s, 'A', { type: 'ROLL' }, [1, 2]).state; // 29 → 32 = 0? (3칸) → 출발 도착
+    expect(player(s, 'A').laps).toBe(1);
+    s = act(s, 'A', { type: 'CHOOSE_TILE', tile: 1 }).state;
+    expect(s.phase).toEqual({ kind: 'awaitBuild', tile: 1, maxLevel: 2 });
+  });
+
+  it('내 땅 재방문: 바퀴 한도 안에서 추가 건설', () => {
+    let s = edit(newGame(), (g) => { own(g, 'A', 6, 1); g.players[0]!.position = 4; });
+    s = act(s, 'A', { type: 'ROLL' }, [1, 1]).state; // 첫 바퀴, 별장 있음 → 더 못 지음
+    expect(s.phase).toEqual({ kind: 'awaitRoll' }); // 더블이라 다시 굴림
+    expect(s.current).toBe(0);
   });
 
   it('관광지에는 건물을 지을 수 없다', () => {
@@ -42,11 +70,11 @@ describe('구매·건설', () => {
   });
 
   it('랜드마크는 호텔까지 지은 뒤 다시 방문해야 지을 수 있다', () => {
-    let s = edit(newGame(), (g) => { own(g, 'A', 6, 2); g.players[0]!.position = 4; });
+    let s = edit(newGame(), (g) => { own(g, 'A', 6, 2); g.players[0]!.position = 4; g.players[0]!.laps = 2; });
     s = act(s, 'A', { type: 'ROLL' }, [1, 1]).state; // → 6 두바이 (빌딩까지 있음)
     expect(s.phase).toEqual({ kind: 'awaitBuild', tile: 6, maxLevel: 3 });
 
-    s = edit(newGame(), (g) => { own(g, 'A', 6, 3); g.players[0]!.position = 4; });
+    s = edit(newGame(), (g) => { own(g, 'A', 6, 3); g.players[0]!.position = 4; g.players[0]!.laps = 2; });
     s = act(s, 'A', { type: 'ROLL' }, [1, 1]).state;
     expect(s.phase).toEqual({ kind: 'awaitBuild', tile: 6, maxLevel: 4 });
     s = act(s, 'A', { type: 'BUILD', level: 4 }).state;
@@ -60,6 +88,7 @@ describe('통행료·인수', () => {
       own(g, 'A', 1, 1);
       own(g, 'A', 3, 1);
       g.current = 1; // B 차례
+      g.players[1]!.laps = 2;
     });
     expect(tollFor(s, 3)).toBe(60_000 * 0.6 * 2);
     s = act(s, 'B', { type: 'ROLL' }, [1, 2]).state; // → 3 베이징
@@ -165,7 +194,7 @@ describe('특수 칸', () => {
     expect(player(s, 'A').cash).toBe(2_200_000);
     expect(s.phase).toEqual({ kind: 'awaitStartBuild' });
     s = act(s, 'A', { type: 'CHOOSE_TILE', tile: 1 }).state;
-    expect(s.phase).toEqual({ kind: 'awaitBuild', tile: 1, maxLevel: 3 });
+    expect(s.phase).toEqual({ kind: 'awaitBuild', tile: 1, maxLevel: 2 }); // 출발 도착으로 1바퀴 완주
   });
 
   it('세계여행: 다음 차례에 원하는 칸으로', () => {
@@ -178,7 +207,7 @@ describe('특수 칸', () => {
     s = act(s, 'A', { type: 'TRAVEL', tile: 31 }).state;
     expect(player(s, 'A').position).toBe(31);
     expect(player(s, 'A').cash).toBe(2_000_000 - 200_000);
-    expect(s.phase).toEqual({ kind: 'awaitBuy', tile: 31 });
+    expect(s.phase).toEqual({ kind: 'awaitBuy', tile: 31, maxLevel: 1 });
   });
 
   it('올림픽: 내 땅을 골라 배수 적용', () => {

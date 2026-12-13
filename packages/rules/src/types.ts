@@ -8,6 +8,8 @@ export interface PlayerState {
   name: string;
   cash: number;
   position: number;
+  /** 출발 칸을 지나거나 도착한 횟수 (완주한 바퀴 수) */
+  laps: number;
   bankrupt: boolean;
   /** 무인도에 남은 턴. 0이면 갇혀 있지 않음 */
   islandTurns: number;
@@ -19,8 +21,10 @@ export interface PlayerState {
   cards: CardId[];
 }
 
-/** 건물 단계: 0=땅만, 1=별장, 2=빌딩, 3=호텔, 4=랜드마크 */
+/** 건물 단계: 0=땅(땅문서), 1=별장, 2=빌딩, 3=호텔, 4=랜드마크 */
 export type Level = 0 | 1 | 2 | 3 | 4;
+
+export const LEVEL_NAMES = ['땅', '별장', '빌딩', '호텔', '랜드마크'] as const;
 
 export interface TileState {
   owner: PlayerId | null;
@@ -36,7 +40,7 @@ export type WinReason = 'line' | 'triple' | 'tourist' | 'bankruptcy' | 'turnLimi
 export type Phase =
   | { kind: 'awaitRoll' }
   | { kind: 'awaitTravel' }
-  | { kind: 'awaitBuy'; tile: number }
+  | { kind: 'awaitBuy'; tile: number; maxLevel: Level }
   | { kind: 'awaitBuild'; tile: number; maxLevel: Level }
   | { kind: 'awaitTakeover'; tile: number; cost: number }
   | { kind: 'awaitOlympic' }
