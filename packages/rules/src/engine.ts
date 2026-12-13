@@ -1,0 +1,608 @@
+// 규칙 엔진: reduce(state, player, action) → { state, events }
+// 입력 state는 바꾸지 않는다(복사본을 고쳐 돌려줌). 같은 state·action이면 결과가 항상 같다.
+
+import { WORLD_MAP, isOwnable, type Tile } from './board';
+import { DEFAULT_CONFIG, olympicMultiplier, scaled, type GameConfig } from './config';
+import { nextRandom } from './rng';
+import {
+  RuleError,
+  type Action,
+  type GameEvent,
+  type GameState,
+  type Level,
+  type PlayerId,
+  type PlayerState,
+  type WinReason,
+} from './types';
+
+export interface ReduceResult {
+  state: GameState;
+  events: GameEvent[];
+}
+
+export interface ReduceOptions {
+  /** 테스트·핫시트 디버그 전용. 서버는 절대 클라이언트 값을 넣지 않는다 */
+  dice?: [number, number];
+}
+
+// ───────────────────────── 생성 ─────────────────────────
+
+export function createGame(
+  players: { id: PlayerId; name: string }[],
+  seed: number,
+  config: GameConfig = DEFAULT_CONFIG,
+  board: readonly Tile[] = WORLD_MAP,
+): GameState {
+  if (players.length < config.minPlayers || players.length > config.maxPlayers) {
+    throw new RuleError(`인원은 ${config.minPlayers}~${config.maxPlayers}명이어야 합니다`);
+  }
+  if (new Set(players.map((p) => p.id)).size !== players.length) throw new RuleError('플레이어 id가 겹칩니다');
+  return {
+    config,
+    board,
+    players: players.map((p) => ({
+      id: p.id,
+      name: p.name,
+      cash: scaled(config, config.startMoney),
+      position: 0,
+      bankrupt: false,
+      islandTurns: 0,
+      doublesInRow: 0,
+      travelPending: false,
+      cards: [],
+    })),
+    tiles: board.map(() => ({ owner: null, level: 0, invested: 0, olympicCount: 0 })),
+    current: 0,
+    turn: 1,
+    phase: { kind: 'awaitRoll' },
+    taxPot: 0,
+    rngState: seed | 0,
+    lastRollDouble: false,
+  };
+}
+
+// ───────────────────────── 계산 도우미 (UI·봇도 사용) ─────────────────────────
+
+/** 해당 단계 하나를 짓는 비용 (0=땅) */
+export function levelCost(s: GameState, tileIndex: number, level: Level): number {
+  const tile = s.board[tileIndex]!;
+  const price = scaled(s.config, tile.price ?? 0);
+  const m = s.config.buildCostMultipliers;
+  const mult = [1, m.villa, m.building, m.hotel, m.landmark][level]!;
+  return Math.round(price * mult);
+}
+
+/** 현재 단계 다음부터 target까지 짓는 비용. 빈 땅이면 from = -1 */
+export function buildCost(s: GameState, tileIndex: number, from: number, to: Level): number {
+  let sum = 0;
+  for (let l = from + 1; l <= to; l++) sum += levelCost(s, tileIndex, l as Level);
+  return sum;
+}
+
+export function ownsWholeGroup(s: GameState, playerId: PlayerId, tileIndex: number): boolean {
+  const group = s.board[tileIndex]!.group;
+  if (!group) return false;
+  return s.board.every((t, i) => t.group !== group || s.tiles[i]!.owner === playerId);
+}
+
+export function tollFor(s: GameState, tileIndex: number): number {
+  const tile = s.board[tileIndex]!;
+  const ts = s.tiles[tileIndex]!;
+  if (!ts.owner) return 0;
+  const price = scaled(s.config, tile.price ?? 0);
+  let toll: number;
+  if (tile.kind === 'tourist') {
+    const owned = s.board.filter((t, i) => t.kind === 'tourist' && s.tiles[i]!.owner === ts.owner).length;
+    toll = price * s.config.touristTollRate * owned;
+  } else {
+    toll = price * s.config.tollMultipliers[ts.level];
+    if (ownsWholeGroup(s, ts.owner, tileIndex)) toll *= s.config.colorMonopolyTollMultiplier;
+  }
+  toll *= olympicMultiplier(s.config, ts.olympicCount);
+  toll *= s.config.tollScale;
+  return Math.round(toll);
+}
+
+export function takeoverCost(s: GameState, tileIndex: number): number {
+  return Math.round(s.tiles[tileIndex]!.invested * s.config.takeoverMultiplier);
+}
+
+export function sellValue(s: GameState, tileIndex: number): number {
+  return Math.floor(s.tiles[tileIndex]!.invested * s.config.sellRatio);
+}
+
+export function canBeTakenOver(s: GameState, tileIndex: number): boolean {
+  return s.board[tileIndex]!.kind === 'city' && s.tiles[tileIndex]!.level < 4;
+}
+
+/** 총자산 = 현금 + 투자금 */
+export function assetValue(s: GameState, playerId: PlayerId): number {
+  const p = s.players.find((x) => x.id === playerId)!;
+  return p.cash + s.tiles.reduce((sum, t) => sum + (t.owner === playerId ? t.invested : 0), 0);
+}
+
+export function ownedTiles(s: GameState, playerId: PlayerId): number[] {
+  return s.tiles.flatMap((t, i) => (t.owner === playerId ? [i] : []));
+}
+
+/** 도착(재방문) 시 지을 수 있는 최고 단계 */
+function maxBuildLevel(s: GameState, tileIndex: number): Level {
+  const level = s.tiles[tileIndex]!.level;
+  if (!s.config.landmarkNeedsRevisit) return 4;
+  return level === 3 ? 4 : 3;
+}
+
+/** 출발 칸에서 건설할 수 있는 내 도시 */
+export function startBuildTargets(s: GameState, playerId: PlayerId): number[] {
+  return ownedTiles(s, playerId).filter(
+    (i) => s.board[i]!.kind === 'city' && maxBuildLevel(s, i) > s.tiles[i]!.level,
+  );
+}
+
+export function currentPlayer(s: GameState): PlayerState {
+  return s.players[s.current]!;
+}
+
+// ───────────────────────── reduce ─────────────────────────
+
+export function reduce(state: GameState, playerId: PlayerId, action: Action, opts: ReduceOptions = {}): ReduceResult {
+  if (state.phase.kind === 'gameOver') throw new RuleError('게임이 끝났습니다');
+  if (currentPlayer(state).id !== playerId) throw new RuleError('내 차례가 아닙니다');
+  const s: GameState = structuredClone(state);
+  const ev: GameEvent[] = [];
+  const ctx: Ctx = { s, ev, opts };
+  handle(ctx, action);
+  return { state: s, events: ev };
+}
+
+interface Ctx {
+  s: GameState;
+  ev: GameEvent[];
+  opts: ReduceOptions;
+}
+
+function fail(msg: string): never {
+  throw new RuleError(msg);
+}
+
+function handle(c: Ctx, a: Action): void {
+  const { s } = c;
+  const p = currentPlayer(s);
+  const ph = s.phase;
+
+  switch (a.type) {
+    case 'ROLL': {
+      if (ph.kind !== 'awaitRoll') fail('지금은 주사위를 굴릴 수 없습니다');
+      return roll(c);
+    }
+
+    case 'ESCAPE_ISLAND': {
+      if (ph.kind !== 'awaitRoll' || p.islandTurns === 0) fail('무인도에 있지 않습니다');
+      const cost = scaled(s.config, s.config.islandEscapeCost);
+      if (p.cash < cost) fail('탈출 비용이 부족합니다');
+      p.cash -= cost;
+      p.islandTurns = 0;
+      c.ev.push({ type: 'islandEscape', player: p.id, how: 'pay' });
+      return; // 그대로 awaitRoll
+    }
+
+    case 'TRAVEL': {
+      if (ph.kind !== 'awaitTravel') fail('세계여행 중이 아닙니다');
+      if (!Number.isInteger(a.tile) || a.tile < 0 || a.tile >= s.board.length || s.board[a.tile]!.kind === 'worldTravel') {
+        fail('갈 수 없는 칸입니다');
+      }
+      const cost = scaled(s.config, s.config.worldTravelCost);
+      if (p.cash < cost) fail('여행 비용이 부족합니다');
+      p.cash -= cost;
+      p.travelPending = false;
+      s.lastRollDouble = false;
+      c.ev.push({ type: 'travel', player: p.id, to: a.tile, cost });
+      moveTo(c, a.tile);
+      return;
+    }
+
+    case 'BUY': {
+      if (ph.kind !== 'awaitBuy') fail('살 수 있는 칸이 아닙니다');
+      const tile = s.board[ph.tile]!;
+      if (tile.kind === 'tourist' && a.level !== 0) fail('관광지에는 건물을 지을 수 없습니다');
+      if (a.level < 0 || a.level > 3) fail('처음 살 때는 호텔까지 지을 수 있습니다');
+      const cost = buildCost(s, ph.tile, -1, a.level);
+      if (p.cash < cost) fail('돈이 부족합니다');
+      p.cash -= cost;
+      s.tiles[ph.tile] = { owner: p.id, level: a.level, invested: cost, olympicCount: 0 };
+      c.ev.push({ type: 'buy', player: p.id, tile: ph.tile, level: a.level, cost });
+      if (checkMonopoly(c, p.id)) return;
+      return endTurn(c);
+    }
+
+    case 'BUILD': {
+      if (ph.kind !== 'awaitBuild') fail('건설할 수 있는 칸이 아닙니다');
+      const ts = s.tiles[ph.tile]!;
+      if (a.level <= ts.level || a.level > ph.maxLevel) fail('지을 수 없는 단계입니다');
+      const cost = buildCost(s, ph.tile, ts.level, a.level);
+      if (p.cash < cost) fail('돈이 부족합니다');
+      p.cash -= cost;
+      ts.level = a.level;
+      ts.invested += cost;
+      c.ev.push({ type: 'build', player: p.id, tile: ph.tile, level: a.level, cost });
+      return endTurn(c);
+    }
+
+    case 'TAKEOVER': {
+      if (ph.kind !== 'awaitTakeover') fail('인수할 수 있는 칸이 아닙니다');
+      const ts = s.tiles[ph.tile]!;
+      const owner = s.players.find((x) => x.id === ts.owner)!;
+      if (p.cash < ph.cost) fail('돈이 부족합니다');
+      p.cash -= ph.cost;
+      owner.cash += ph.cost;
+      ts.owner = p.id;
+      c.ev.push({ type: 'takeover', player: p.id, from: owner.id, tile: ph.tile, cost: ph.cost });
+      if (checkMonopoly(c, p.id)) return;
+      const max = maxBuildLevel(s, ph.tile);
+      if (max > ts.level && p.cash >= levelCost(s, ph.tile, (ts.level + 1) as Level)) {
+        s.phase = { kind: 'awaitBuild', tile: ph.tile, maxLevel: max };
+        return;
+      }
+      return endTurn(c);
+    }
+
+    case 'SELL': {
+      if (ph.kind !== 'awaitSell') fail('지금은 매각할 수 없습니다');
+      if (s.tiles[a.tile]?.owner !== p.id) fail('내 땅이 아닙니다');
+      const amount = sellValue(s, a.tile);
+      p.cash += amount;
+      s.tiles[a.tile] = { owner: null, level: 0, invested: 0, olympicCount: 0 };
+      c.ev.push({ type: 'sell', player: p.id, tile: a.tile, amount });
+      if (p.cash >= ph.debt) {
+        payDebt(c, ph.debt, ph.creditor, ph.tile);
+        return afterToll(c, ph.tile);
+      }
+      if (ownedTiles(s, p.id).length === 0) return goBankrupt(c, ph.creditor);
+      return;
+    }
+
+    case 'CHOOSE_TILE': {
+      if (ph.kind === 'awaitOlympic') {
+        if (s.tiles[a.tile]?.owner !== p.id) fail('내 땅만 고를 수 있습니다');
+        const ts = s.tiles[a.tile]!;
+        ts.olympicCount += 1;
+        c.ev.push({ type: 'olympic', player: p.id, tile: a.tile, multiplier: olympicMultiplier(s.config, ts.olympicCount) });
+        return endTurn(c);
+      }
+      if (ph.kind === 'awaitStartBuild') {
+        if (!startBuildTargets(s, p.id).includes(a.tile)) fail('건설할 수 없는 칸입니다');
+        s.phase = { kind: 'awaitBuild', tile: a.tile, maxLevel: maxBuildLevel(s, a.tile) };
+        return;
+      }
+      return fail('지금은 칸을 고를 수 없습니다');
+    }
+
+    case 'BET': {
+      if (ph.kind !== 'awaitBonusBet') fail('보너스게임 중이 아닙니다');
+      if (!Number.isInteger(a.amount) || a.amount <= 0 || a.amount > p.cash) fail('걸 수 없는 금액입니다');
+      const won = rand(c) < 0.5;
+      p.cash += won ? a.amount : -a.amount;
+      c.ev.push({ type: 'bonusGame', player: p.id, bet: a.amount, won });
+      return endTurn(c);
+    }
+
+    case 'SKIP': {
+      switch (ph.kind) {
+        case 'awaitTravel':
+          p.travelPending = false;
+          s.phase = { kind: 'awaitRoll' };
+          return;
+        case 'awaitBuy':
+        case 'awaitBuild':
+        case 'awaitTakeover':
+        case 'awaitOlympic':
+        case 'awaitStartBuild':
+        case 'awaitBonusBet':
+          return endTurn(c);
+        default:
+          return fail('건너뛸 수 없습니다');
+      }
+    }
+  }
+}
+
+// ───────────────────────── 흐름 ─────────────────────────
+
+function rand(c: Ctx): number {
+  const [v, next] = nextRandom(c.s.rngState);
+  c.s.rngState = next;
+  return v;
+}
+
+function rollDice(c: Ctx): [number, number] {
+  if (c.opts.dice) {
+    const d = c.opts.dice;
+    c.opts = { ...c.opts, dice: undefined }; // 한 번만 사용
+    return d;
+  }
+  return [1 + Math.floor(rand(c) * 6), 1 + Math.floor(rand(c) * 6)];
+}
+
+function roll(c: Ctx): void {
+  const { s } = c;
+  const p = currentPlayer(s);
+  const dice = rollDice(c);
+  const double = dice[0] === dice[1];
+  c.ev.push({ type: 'dice', player: p.id, dice, double });
+
+  if (p.islandTurns > 0) {
+    if (double) {
+      p.islandTurns = 0;
+      s.lastRollDouble = false; // 탈출 더블은 한 번 더 굴리지 않음
+      c.ev.push({ type: 'islandEscape', player: p.id, how: 'double' });
+      return moveBy(c, dice[0] + dice[1]);
+    }
+    p.islandTurns -= 1;
+    s.lastRollDouble = false;
+    c.ev.push({ type: 'islandStay', player: p.id, turnsLeft: p.islandTurns });
+    return endTurn(c);
+  }
+
+  if (double) {
+    p.doublesInRow += 1;
+    if (p.doublesInRow >= 3) return sendToIsland(c, 'tripleDouble');
+  }
+  s.lastRollDouble = double;
+  moveBy(c, dice[0] + dice[1]);
+}
+
+function sendToIsland(c: Ctx, reason: 'land' | 'tripleDouble'): void {
+  const { s } = c;
+  const p = currentPlayer(s);
+  const island = s.board.findIndex((t) => t.kind === 'island');
+  if (reason === 'tripleDouble') {
+    c.ev.push({ type: 'teleport', player: p.id, from: p.position, to: island });
+    p.position = island;
+  }
+  p.islandTurns = s.config.islandMaxTurns;
+  p.doublesInRow = 0;
+  s.lastRollDouble = false;
+  c.ev.push({ type: 'island', player: p.id, reason });
+  endTurn(c);
+}
+
+function moveBy(c: Ctx, steps: number): void {
+  const { s } = c;
+  const p = currentPlayer(s);
+  const n = s.board.length;
+  const from = p.position;
+  const to = (from + steps) % n;
+  p.position = to;
+  c.ev.push({ type: 'move', player: p.id, from, to, steps });
+  if (from + steps >= n) paySalary(c);
+  landOn(c);
+}
+
+function moveTo(c: Ctx, target: number): void {
+  const n = c.s.board.length;
+  moveBy(c, (target - currentPlayer(c.s).position + n) % n);
+}
+
+function paySalary(c: Ctx): void {
+  const p = currentPlayer(c.s);
+  const amount = scaled(c.s.config, c.s.config.salary);
+  p.cash += amount;
+  c.ev.push({ type: 'salary', player: p.id, amount });
+}
+
+function landOn(c: Ctx): void {
+  const { s } = c;
+  const p = currentPlayer(s);
+  const idx = p.position;
+  const tile = s.board[idx]!;
+  const ts = s.tiles[idx]!;
+
+  switch (tile.kind) {
+    case 'start':
+      if (startBuildTargets(s, p.id).length > 0) {
+        s.phase = { kind: 'awaitStartBuild' };
+        return;
+      }
+      return endTurn(c);
+
+    case 'island':
+      return sendToIsland(c, 'land');
+
+    case 'olympic':
+      if (ownedTiles(s, p.id).length > 0) {
+        s.phase = { kind: 'awaitOlympic' };
+        return;
+      }
+      return endTurn(c);
+
+    case 'worldTravel':
+      p.travelPending = true;
+      s.lastRollDouble = false;
+      c.ev.push({ type: 'travelReady', player: p.id });
+      return endTurn(c);
+
+    case 'tax': {
+      const amount = Math.floor(p.cash * s.config.taxRate);
+      p.cash -= amount;
+      s.taxPot += amount;
+      c.ev.push({ type: 'tax', player: p.id, amount, pot: s.taxPot });
+      return endTurn(c);
+    }
+
+    case 'fortune':
+      // 보너스 카드는 P4에서 구현
+      c.ev.push({ type: 'fortune', player: p.id });
+      return endTurn(c);
+
+    case 'bonusGame':
+      if (p.cash > 0) {
+        s.phase = { kind: 'awaitBonusBet' };
+        return;
+      }
+      return endTurn(c);
+
+    case 'city':
+    case 'tourist': {
+      if (ts.owner === null) {
+        if (p.cash >= levelCost(s, idx, 0)) {
+          s.phase = { kind: 'awaitBuy', tile: idx };
+          return;
+        }
+        return endTurn(c);
+      }
+      if (ts.owner === p.id) {
+        const max = maxBuildLevel(s, idx);
+        if (tile.kind === 'city' && max > ts.level && p.cash >= levelCost(s, idx, (ts.level + 1) as Level)) {
+          s.phase = { kind: 'awaitBuild', tile: idx, maxLevel: max };
+          return;
+        }
+        return endTurn(c);
+      }
+      return chargeToll(c, idx);
+    }
+  }
+}
+
+function chargeToll(c: Ctx, idx: number): void {
+  const { s } = c;
+  const p = currentPlayer(s);
+  const amount = tollFor(s, idx);
+  const creditor = s.tiles[idx]!.owner;
+  if (p.cash >= amount) {
+    payDebt(c, amount, creditor, idx);
+    return afterToll(c, idx);
+  }
+  const liquid = p.cash + ownedTiles(s, p.id).reduce((sum, i) => sum + sellValue(s, i), 0);
+  if (liquid < amount) return goBankrupt(c, creditor);
+  s.phase = { kind: 'awaitSell', debt: amount, creditor, tile: idx };
+}
+
+function payDebt(c: Ctx, amount: number, creditor: PlayerId | null, tile: number): void {
+  const p = currentPlayer(c.s);
+  p.cash -= amount;
+  if (creditor) {
+    c.s.players.find((x) => x.id === creditor)!.cash += amount;
+    c.ev.push({ type: 'toll', from: p.id, to: creditor, tile, amount });
+  }
+}
+
+function afterToll(c: Ctx, idx: number): void {
+  const { s } = c;
+  const p = currentPlayer(s);
+  const ts = s.tiles[idx]!;
+  // 매각하느라 땅이 은행으로 돌아갔거나 이미 내 땅이면 인수 없음
+  if (ts.owner && ts.owner !== p.id && canBeTakenOver(s, idx)) {
+    const cost = takeoverCost(s, idx);
+    if (p.cash >= cost) {
+      s.phase = { kind: 'awaitTakeover', tile: idx, cost };
+      return;
+    }
+  }
+  endTurn(c);
+}
+
+function goBankrupt(c: Ctx, creditor: PlayerId | null): void {
+  const { s } = c;
+  const p = currentPlayer(s);
+  if (creditor) s.players.find((x) => x.id === creditor)!.cash += p.cash;
+  p.cash = 0;
+  p.bankrupt = true;
+  p.islandTurns = 0;
+  p.travelPending = false;
+  s.tiles.forEach((t, i) => {
+    if (t.owner === p.id) s.tiles[i] = { owner: null, level: 0, invested: 0, olympicCount: 0 };
+  });
+  s.lastRollDouble = false;
+  c.ev.push({ type: 'bankrupt', player: p.id, creditor });
+  const alive = s.players.filter((x) => !x.bankrupt);
+  if (alive.length === 1) return finish(c, alive[0]!.id, 'bankruptcy');
+  endTurn(c);
+}
+
+/** 독점 승리 판정. 이기면 true */
+function checkMonopoly(c: Ctx, playerId: PlayerId): boolean {
+  const { s } = c;
+  const w = s.config.win;
+  const mine = (i: number) => s.tiles[i]!.owner === playerId;
+
+  if (w.lineMonopoly) {
+    for (let line = 0; line < 4; line++) {
+      const cells = s.board
+        .map((t, i) => ({ t, i }))
+        .filter(({ t }) => t.line === line && isOwnable(t) && (w.lineIncludesTourist || t.kind === 'city'));
+      if (cells.length > 0 && cells.every(({ i }) => mine(i))) {
+        finish(c, playerId, 'line');
+        return true;
+      }
+    }
+  }
+
+  if (w.tripleMonopoly) {
+    const groups = new Set(s.board.flatMap((t) => (t.group ? [t.group] : [])));
+    let full = 0;
+    for (const g of groups) if (s.board.every((t, i) => t.group !== g || mine(i))) full++;
+    if (full >= w.tripleGroupsNeeded) {
+      finish(c, playerId, 'triple');
+      return true;
+    }
+  }
+
+  if (w.touristMonopoly) {
+    const tourists = s.board.flatMap((t, i) => (t.kind === 'tourist' ? [i] : []));
+    const need = w.touristNeeded ?? tourists.length;
+    if (tourists.length > 0 && tourists.filter(mine).length >= need) {
+      finish(c, playerId, 'tourist');
+      return true;
+    }
+  }
+  return false;
+}
+
+function finish(c: Ctx, winner: PlayerId | null, reason: WinReason): void {
+  c.s.phase = { kind: 'gameOver', winner, reason };
+  c.ev.push({ type: 'gameOver', winner, reason });
+}
+
+function endTurn(c: Ctx): void {
+  const { s } = c;
+  if (s.phase.kind === 'gameOver') return;
+  const p = currentPlayer(s);
+
+  // 더블이면 같은 플레이어가 한 번 더
+  if (s.lastRollDouble && !p.bankrupt && p.islandTurns === 0 && !p.travelPending) {
+    s.lastRollDouble = false;
+    s.phase = { kind: 'awaitRoll' };
+    return;
+  }
+
+  p.doublesInRow = 0;
+  s.lastRollDouble = false;
+  const n = s.players.length;
+  let next = s.current;
+  do {
+    next = (next + 1) % n;
+    if (next === 0) s.turn += 1;
+  } while (s.players[next]!.bankrupt);
+  s.current = next;
+
+  if (s.config.maxTurns !== null && s.turn > s.config.maxTurns) {
+    s.turn = s.config.maxTurns;
+    return finishByAssets(c);
+  }
+
+  const np = currentPlayer(s);
+  c.ev.push({ type: 'turnStart', player: np.id, turn: s.turn });
+  s.phase = np.travelPending ? { kind: 'awaitTravel' } : { kind: 'awaitRoll' };
+}
+
+function finishByAssets(c: Ctx): void {
+  const { s } = c;
+  const ranked = s.players
+    .filter((p) => !p.bankrupt)
+    .map((p) => ({ id: p.id, value: assetValue(s, p.id) }))
+    .sort((a, b) => b.value - a.value);
+  const top = ranked[0];
+  // 공동 1위면 승자 없음(무승부)
+  const winner = top && ranked[1]?.value !== top.value ? top.id : null;
+  finish(c, winner, 'turnLimit');
+}

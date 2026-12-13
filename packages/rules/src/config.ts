@@ -34,6 +34,8 @@ export interface GameConfig {
   buildCostMultipliers: { villa: number; building: number; hotel: number; landmark: number };
   /** 단계별 통행료 = 땅값 × 배수 (땅만, +별장, +빌딩, +호텔, 랜드마크) */
   tollMultipliers: [number, number, number, number, number];
+  /** 관광지 통행료 = 땅값 × 이 값 × 소유한 관광지 수 */
+  touristTollRate: number;
   /** 컬러 독점 시 통행료 배수 */
   colorMonopolyTollMultiplier: number;
   /** 올림픽 개최 횟수별 배수 (마지막 이후는 +olympicStepAfter 씩 증가) */
@@ -74,6 +76,7 @@ export const DEFAULT_CONFIG: GameConfig = {
   sellRatio: 0.5,
   buildCostMultipliers: { villa: 0.5, building: 1, hotel: 1.5, landmark: 2 },
   tollMultipliers: [0.2, 0.6, 1.4, 2.6, 4],
+  touristTollRate: 0.5,
   colorMonopolyTollMultiplier: 2,
   olympicMultipliers: [2, 4, 8],
   olympicStepAfter: 2,
