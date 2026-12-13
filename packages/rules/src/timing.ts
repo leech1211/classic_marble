@@ -6,6 +6,8 @@ export const TIMING = {
   diceMs: 450,
   stepMs: 110,
   teleportMs: 300,
+  /** 포츈카드를 보여 주는 시간 */
+  cardMs: 1400,
   botThinkMs: 550,
 } as const;
 
@@ -15,6 +17,7 @@ export function animDurationMs(events: readonly GameEvent[]): number {
     if (e.type === 'dice') ms += TIMING.diceMs;
     else if (e.type === 'move') ms += e.steps * TIMING.stepMs;
     else if (e.type === 'teleport') ms += TIMING.teleportMs;
+    else if (e.type === 'card') ms += TIMING.cardMs;
   }
   return ms;
 }

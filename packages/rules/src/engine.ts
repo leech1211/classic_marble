@@ -2,7 +2,8 @@
 // 입력 state는 바꾸지 않는다(복사본을 고쳐 돌려줌). 같은 state·action이면 결과가 항상 같다.
 
 import { WORLD_MAP, isOwnable, type Tile } from './board';
-import { DEFAULT_CONFIG, olympicMultiplier, scaled, type GameConfig } from './config';
+import { DEFAULT_CONFIG, olympicMultiplier, scaled, type CardId, type GameConfig } from './config';
+import { CARDS, CARD_IDS } from './cards';
 import { nextRandom } from './rng';
 import {
   LEVEL_NAMES,
@@ -38,6 +39,7 @@ export function createGame(
     throw new RuleError(`인원은 ${config.minPlayers}~${config.maxPlayers}명이어야 합니다`);
   }
   if (new Set(players.map((p) => p.id)).size !== players.length) throw new RuleError('플레이어 id가 겹칩니다');
+  const [deck, rngState] = shuffledDeck(config, seed | 0, []);
   return {
     config,
     board,
@@ -58,9 +60,27 @@ export function createGame(
     turn: 1,
     phase: { kind: 'awaitRoll' },
     taxPot: 0,
-    rngState: seed | 0,
+    deck,
+    rngState,
     lastRollDouble: false,
   };
+}
+
+/** 설정의 매수대로 카드를 만들어 섞는다. 플레이어가 들고 있는 카드는 뺀다 */
+function shuffledDeck(config: GameConfig, rngState: number, held: CardId[]): [CardId[], number] {
+  const pool: CardId[] = [];
+  for (const id of CARD_IDS) {
+    const n = Math.max(0, config.deck[id] ?? 0) - held.filter((h) => h === id).length;
+    for (let i = 0; i < n; i++) pool.push(id);
+  }
+  let r = rngState;
+  for (let i = pool.length - 1; i > 0; i--) {
+    const [v, next] = nextRandom(r);
+    r = next;
+    const j = Math.floor(v * (i + 1));
+    [pool[i], pool[j]] = [pool[j]!, pool[i]!];
+  }
+  return [pool, r];
 }
 
 // ───────────────────────── 계산 도우미 (UI·봇도 사용) ─────────────────────────
@@ -101,8 +121,13 @@ export function tollFor(s: GameState, tileIndex: number): number {
     if (ownsWholeGroup(s, ts.owner, tileIndex)) toll *= s.config.colorMonopolyTollMultiplier;
   }
   toll *= olympicMultiplier(s.config, ts.olympicCount);
+  if (epidemicActive(s, tileIndex)) toll *= 0.5;
   toll *= s.config.tollScale;
   return Math.round(toll);
+}
+
+export function epidemicActive(s: GameState, tileIndex: number): boolean {
+  return (s.tiles[tileIndex]!.epidemicUntil ?? 0) >= s.turn;
 }
 
 export function takeoverCost(s: GameState, tileIndex: number): number {
@@ -275,7 +300,32 @@ function handle(c: Ctx, a: Action): void {
       return;
     }
 
+    case 'USE_CARD': {
+      if (ph.kind === 'awaitShield') {
+        const i = p.cards.indexOf(ph.card);
+        if (i < 0) fail('카드가 없습니다');
+        p.cards.splice(i, 1);
+        const pay = ph.card === 'angel' ? 0 : Math.round(ph.toll / 2);
+        c.ev.push({ type: 'cardUse', player: p.id, card: ph.card, saved: ph.toll - pay });
+        return settleToll(c, ph.tile, pay);
+      }
+      if (ph.kind === 'awaitRoll' && p.islandTurns > 0) {
+        const i = p.cards.indexOf('islandEscape');
+        if (i < 0) fail('무인도 탈출 카드가 없습니다');
+        p.cards.splice(i, 1);
+        p.islandTurns = 0;
+        c.ev.push({ type: 'cardUse', player: p.id, card: 'islandEscape' });
+        c.ev.push({ type: 'islandEscape', player: p.id, how: 'card' });
+        return; // 그대로 awaitRoll
+      }
+      return fail('지금은 카드를 쓸 수 없습니다');
+    }
+
     case 'CHOOSE_TILE': {
+      if (ph.kind === 'awaitCardTarget') {
+        if (!ph.targets.includes(a.tile)) fail('고를 수 없는 칸입니다');
+        return applyTargetCard(c, ph.card, a.tile, ph.first);
+      }
       if (ph.kind === 'awaitOlympic') {
         if (s.tiles[a.tile]?.owner !== p.id) fail('내 땅만 고를 수 있습니다');
         const ts = s.tiles[a.tile]!;
@@ -312,6 +362,11 @@ function handle(c: Ctx, a: Action): void {
         case 'awaitOlympic':
         case 'awaitStartBuild':
         case 'awaitBonusBet':
+          return endTurn(c);
+        case 'awaitShield':
+          return settleToll(c, ph.tile, ph.toll);
+        case 'awaitCardTarget':
+          c.ev.push({ type: 'cardFizzle', player: p.id, card: ph.card });
           return endTurn(c);
         default:
           return fail('건너뛸 수 없습니다');
@@ -445,9 +500,7 @@ function landOn(c: Ctx): void {
     }
 
     case 'fortune':
-      // 보너스 카드는 P4에서 구현
-      c.ev.push({ type: 'fortune', player: p.id });
-      return endTurn(c);
+      return drawCard(c);
 
     case 'bonusGame':
       if (p.cash > 0) {
@@ -482,6 +535,19 @@ function chargeToll(c: Ctx, idx: number): void {
   const { s } = c;
   const p = currentPlayer(s);
   const amount = tollFor(s, idx);
+  // 천사·할인 카드가 있으면 쓸지 먼저 묻는다 (천사 우선)
+  const card = p.cards.includes('angel') ? 'angel' : p.cards.includes('discount') ? 'discount' : null;
+  if (card && amount > 0) {
+    s.phase = { kind: 'awaitShield', tile: idx, toll: amount, card };
+    return;
+  }
+  settleToll(c, idx, amount);
+}
+
+/** 정해진 금액의 통행료를 낸다. 모자라면 매각 단계, 팔아도 안 되면 파산 */
+function settleToll(c: Ctx, idx: number, amount: number): void {
+  const { s } = c;
+  const p = currentPlayer(s);
   const creditor = s.tiles[idx]!.owner;
   if (p.cash >= amount) {
     payDebt(c, amount, creditor, idx);
@@ -532,6 +598,170 @@ function goBankrupt(c: Ctx, creditor: PlayerId | null): void {
   const alive = s.players.filter((x) => !x.bankrupt);
   if (alive.length === 1) return finish(c, alive[0]!.id, 'bankruptcy');
   endTurn(c);
+}
+
+// ───────────────────────── 포츈카드 ─────────────────────────
+
+/** 대상 칸을 고르는 카드의 후보. 도시 체인지는 first(내 도시)를 고른 뒤 상대 도시 */
+export function cardTargets(s: GameState, card: CardId, playerId: PlayerId, first?: number): number[] {
+  const n = s.board.length;
+  const me = s.players.find((x) => x.id === playerId)!;
+  const theirCity = (i: number) => {
+    const ts = s.tiles[i]!;
+    return s.board[i]!.kind === 'city' && ts.owner !== null && ts.owner !== playerId && ts.level < 4;
+  };
+  const all = s.board.map((_, i) => i);
+  switch (card) {
+    case 'forceMove': {
+      const r = s.config.cardEffects.forceMoveRange;
+      const set = new Set<number>();
+      for (let d = 1; d <= r; d++) {
+        set.add((me.position + d) % n);
+        set.add((me.position - d + n) % n);
+      }
+      set.delete(me.position);
+      return [...set].sort((a, b) => a - b);
+    }
+    case 'cityChange': {
+      const theirs = all.filter(theirCity);
+      if (first !== undefined) return theirs;
+      if (theirs.length === 0) return [];
+      return all.filter((i) => s.board[i]!.kind === 'city' && s.tiles[i]!.owner === playerId && s.tiles[i]!.level < 4);
+    }
+    case 'halfPriceSale':
+      return all.filter(theirCity);
+    case 'earthquake':
+      return all.filter((i) => theirCity(i) && s.tiles[i]!.level >= 1);
+    case 'epidemic':
+      return all.filter((i) => isOwnable(s.board[i]!) && s.tiles[i]!.owner !== null && s.tiles[i]!.owner !== playerId);
+    default:
+      return [];
+  }
+}
+
+function drawCard(c: Ctx): void {
+  const { s } = c;
+  const p = currentPlayer(s);
+  if (s.deck.length === 0) {
+    const held = s.players.flatMap((x) => x.cards);
+    const [deck, r] = shuffledDeck(s.config, s.rngState, held);
+    s.deck = deck;
+    s.rngState = r;
+  }
+  const card = s.deck.shift();
+  if (!card) {
+    c.ev.push({ type: 'fortune', player: p.id });
+    return endTurn(c);
+  }
+  const info = CARDS[card];
+  const fx = s.config.cardEffects;
+
+  switch (info.kind) {
+    case 'keep': {
+      if (fx.maxHeld <= 0) {
+        c.ev.push({ type: 'card', player: p.id, card });
+        c.ev.push({ type: 'cardFizzle', player: p.id, card });
+        return endTurn(c);
+      }
+      const replaced = p.cards.length >= fx.maxHeld ? p.cards.shift() : undefined;
+      p.cards.push(card);
+      c.ev.push(replaced ? { type: 'card', player: p.id, card, replaced } : { type: 'card', player: p.id, card });
+      return endTurn(c);
+    }
+
+    case 'move': {
+      c.ev.push({ type: 'card', player: p.id, card });
+      const kind = card === 'goWorldTravel' ? 'worldTravel' : card === 'goOlympic' ? 'olympic' : 'start';
+      const target = s.board.findIndex((t) => t.kind === kind);
+      if (target < 0 || target === p.position) return endTurn(c);
+      return moveTo(c, target);
+    }
+
+    case 'target': {
+      c.ev.push({ type: 'card', player: p.id, card });
+      const targets = cardTargets(s, card, p.id);
+      if (targets.length === 0) {
+        c.ev.push({ type: 'cardFizzle', player: p.id, card });
+        return endTurn(c);
+      }
+      s.phase = { kind: 'awaitCardTarget', card, targets };
+      return;
+    }
+
+    case 'money': {
+      c.ev.push({ type: 'card', player: p.id, card });
+      let amount = 0;
+      if (card === 'donate') {
+        amount = -Math.min(p.cash, scaled(s.config, fx.donate));
+        s.taxPot -= amount;
+      } else if (card === 'bonus') {
+        amount = scaled(s.config, fx.bonus);
+      } else if (card === 'taxRefund') {
+        amount = s.taxPot;
+        s.taxPot = 0;
+      }
+      p.cash += amount;
+      c.ev.push({ type: 'cardMoney', player: p.id, card, amount });
+      return endTurn(c);
+    }
+  }
+}
+
+function applyTargetCard(c: Ctx, card: CardId, tile: number, first?: number): void {
+  const { s } = c;
+  const p = currentPlayer(s);
+  const n = s.board.length;
+  const fx = s.config.cardEffects;
+  const ts = s.tiles[tile]!;
+
+  switch (card) {
+    case 'forceMove': {
+      const ahead = (tile - p.position + n) % n;
+      if (ahead <= fx.forceMoveRange) return moveBy(c, ahead); // 앞으로: 출발을 지나면 월급
+      c.ev.push({ type: 'teleport', player: p.id, from: p.position, to: tile });
+      p.position = tile;
+      return landOn(c);
+    }
+
+    case 'cityChange': {
+      if (first === undefined) {
+        s.phase = { kind: 'awaitCardTarget', card, targets: cardTargets(s, card, p.id, tile), first: tile };
+        return;
+      }
+      const other = ts.owner!;
+      s.tiles[first]!.owner = other;
+      ts.owner = p.id;
+      c.ev.push({ type: 'cityChange', player: p.id, other, mine: first, theirs: tile });
+      if (checkMonopoly(c, p.id) || checkMonopoly(c, other)) return;
+      return endTurn(c);
+    }
+
+    case 'halfPriceSale': {
+      const owner = ts.owner!;
+      const amount = Math.floor(ts.invested * fx.halfSaleRatio);
+      s.players.find((x) => x.id === owner)!.cash += amount;
+      s.tiles[tile] = { owner: null, level: 0, invested: 0, olympicCount: 0 };
+      c.ev.push({ type: 'forcedSale', player: p.id, owner, tile, amount });
+      return endTurn(c);
+    }
+
+    case 'earthquake': {
+      const lost = ts.level;
+      ts.invested -= levelCost(s, tile, lost);
+      ts.level = (lost - 1) as Level;
+      c.ev.push({ type: 'demolish', player: p.id, owner: ts.owner!, tile, level: ts.level });
+      return endTurn(c);
+    }
+
+    case 'epidemic': {
+      ts.epidemicUntil = s.turn + fx.epidemicTurns - 1;
+      c.ev.push({ type: 'epidemic', player: p.id, tile, until: ts.epidemicUntil });
+      return endTurn(c);
+    }
+
+    default:
+      return fail('대상을 고르는 카드가 아닙니다');
+  }
 }
 
 /** 독점 승리 판정. 이기면 true */

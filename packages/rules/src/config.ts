@@ -65,6 +65,20 @@ export interface GameConfig {
   };
   /** 카드별 덱 매수. 0이면 사용 안 함 */
   deck: Record<CardId, number>;
+  cardEffects: {
+    /** 기부 카드 금액 (화폐 배율 적용 전) */
+    donate: number;
+    /** 보너스 카드 금액 (화폐 배율 적용 전) */
+    bonus: number;
+    /** 전염병: 통행료 반감 턴 수 */
+    epidemicTurns: number;
+    /** 반값 매각: 땅 주인이 받는 비율 (투자금 대비) */
+    halfSaleRatio: number;
+    /** 강제 이동 범위 (앞뒤 n칸) */
+    forceMoveRange: number;
+    /** 보관 카드 최대 장수 */
+    maxHeld: number;
+  };
   /** 턴 제한 시간(초). null이면 없음 */
   turnTimeLimitSec: number | null;
   minPlayers: number;
@@ -114,6 +128,14 @@ export const DEFAULT_CONFIG: GameConfig = {
     donate: 1,
     bonus: 2,
     taxRefund: 1,
+  },
+  cardEffects: {
+    donate: 200_000,
+    bonus: 300_000,
+    epidemicTurns: 3,
+    halfSaleRatio: 0.5,
+    forceMoveRange: 3,
+    maxHeld: 1,
   },
   turnTimeLimitSec: 30,
   minPlayers: 2,

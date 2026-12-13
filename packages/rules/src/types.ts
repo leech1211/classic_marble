@@ -17,7 +17,7 @@ export interface PlayerState {
   doublesInRow: number;
   /** 세계여행 칸에 도착해 다음 차례에 이동할 곳을 고른다 */
   travelPending: boolean;
-  /** 보관형 카드 (P4) */
+  /** 보관 카드 (천사·할인·무인도 탈출) */
   cards: CardId[];
 }
 
@@ -33,6 +33,8 @@ export interface TileState {
   invested: number;
   /** 올림픽 개최 횟수 */
   olympicCount: number;
+  /** 전염병: 이 턴까지 통행료 반값 (없으면 0/undefined) */
+  epidemicUntil?: number;
 }
 
 export type WinReason = 'line' | 'triple' | 'tourist' | 'bankruptcy' | 'turnLimit';
@@ -47,6 +49,10 @@ export type Phase =
   | { kind: 'awaitStartBuild' }
   | { kind: 'awaitBonusBet' }
   | { kind: 'awaitSell'; debt: number; creditor: PlayerId | null; tile: number }
+  /** 통행료를 내기 전: 천사·할인 카드를 쓸지 */
+  | { kind: 'awaitShield'; tile: number; toll: number; card: 'angel' | 'discount' }
+  /** 대상 칸을 골라 쓰는 카드. 도시 체인지는 내 도시(first 없음) → 상대 도시 순서 */
+  | { kind: 'awaitCardTarget'; card: CardId; targets: number[]; first?: number }
   | { kind: 'gameOver'; winner: PlayerId | null; reason: WinReason };
 
 export interface GameState {
@@ -61,6 +67,8 @@ export interface GameState {
   phase: Phase;
   /** 국세청 적립금 */
   taxPot: number;
+  /** 포츈카드 뽑을 더미 (앞에서부터 뽑음, 비면 다시 섞음) */
+  deck: CardId[];
   rngState: number;
   /** 이번 이동이 더블이었는지 (한 번 더 굴림) */
   lastRollDouble: boolean;
@@ -75,6 +83,8 @@ export type Action =
   | { type: 'TAKEOVER' }
   | { type: 'SELL'; tile: number }
   | { type: 'CHOOSE_TILE'; tile: number }
+  /** 보관 카드 사용 (통행료 앞 천사·할인, 무인도에서 탈출 카드) */
+  | { type: 'USE_CARD' }
   | { type: 'BET'; amount: number }
   | { type: 'SKIP' };
 
@@ -93,12 +103,20 @@ export type GameEvent =
   | { type: 'tax'; player: PlayerId; amount: number; pot: number }
   | { type: 'island'; player: PlayerId; reason: 'land' | 'tripleDouble' }
   | { type: 'islandStay'; player: PlayerId; turnsLeft: number }
-  | { type: 'islandEscape'; player: PlayerId; how: 'double' | 'pay' }
+  | { type: 'islandEscape'; player: PlayerId; how: 'double' | 'pay' | 'card' }
   | { type: 'travelReady'; player: PlayerId }
   | { type: 'travel'; player: PlayerId; to: number; cost: number }
   | { type: 'olympic'; player: PlayerId; tile: number; multiplier: number }
   | { type: 'bonusGame'; player: PlayerId; bet: number; won: boolean }
   | { type: 'fortune'; player: PlayerId }
+  | { type: 'card'; player: PlayerId; card: CardId; replaced?: CardId }
+  | { type: 'cardUse'; player: PlayerId; card: CardId; saved?: number }
+  | { type: 'cardFizzle'; player: PlayerId; card: CardId }
+  | { type: 'cardMoney'; player: PlayerId; card: CardId; amount: number }
+  | { type: 'cityChange'; player: PlayerId; other: PlayerId; mine: number; theirs: number }
+  | { type: 'forcedSale'; player: PlayerId; owner: PlayerId; tile: number; amount: number }
+  | { type: 'demolish'; player: PlayerId; owner: PlayerId; tile: number; level: Level }
+  | { type: 'epidemic'; player: PlayerId; tile: number; until: number }
   | { type: 'bankrupt'; player: PlayerId; creditor: PlayerId | null }
   | { type: 'gameOver'; winner: PlayerId | null; reason: WinReason };
 

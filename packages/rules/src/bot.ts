@@ -4,6 +4,7 @@ import { scaled } from './config';
 import {
   buildCost,
   currentPlayer,
+  tollFor,
   levelCost,
   ownedTiles,
   reduce,
@@ -30,7 +31,16 @@ export function botAction(s: GameState): Action {
   const ph = s.phase;
   switch (ph.kind) {
     case 'awaitRoll':
-      return { type: 'ROLL' };
+      return p.islandTurns > 0 && p.cards.includes('islandEscape') ? { type: 'USE_CARD' } : { type: 'ROLL' };
+
+    case 'awaitShield':
+      // 작은 통행료에는 아껴 둔다
+      return ph.toll > p.cash || ph.toll >= scaled(s.config, s.config.startMoney) * 0.05
+        ? { type: 'USE_CARD' }
+        : { type: 'SKIP' };
+
+    case 'awaitCardTarget':
+      return { type: 'CHOOSE_TILE', tile: bestCardTarget(s, ph.card, ph.targets, ph.first) };
 
     case 'awaitTravel': {
       const cost = scaled(s.config, s.config.worldTravelCost);
@@ -80,13 +90,43 @@ export function botAction(s: GameState): Action {
   }
 }
 
-/** 턴 제한 시간이 지났을 때 대신 하는 행동: 주사위는 굴리고, 선택은 건너뛰고, 빚은 봇처럼 매각 */
+function bestCardTarget(s: GameState, card: string, targets: number[], first?: number): number {
+  const p = currentPlayer(s);
+  const by = (score: (i: number) => number) => [...targets].sort((a, b) => score(b) - score(a))[0]!;
+  const invested = (i: number) => s.tiles[i]!.invested;
+  switch (card) {
+    case 'forceMove':
+      return by((i) => {
+        const t = s.board[i]!;
+        const ts = s.tiles[i]!;
+        if (t.kind === 'island') return -1e9;
+        if (ts.owner && ts.owner !== p.id) return -tollFor(s, i);
+        if (ts.owner === null && (t.kind === 'city' || t.kind === 'tourist')) return t.price ?? 0;
+        return 1;
+      });
+    case 'cityChange':
+      // 먼저 내 가장 싼 도시, 다음 상대의 가장 비싼 도시
+      return first === undefined ? by((i) => -invested(i)) : by(invested);
+    case 'epidemic':
+      return by((i) => tollFor(s, i));
+    default:
+      return by(invested);
+  }
+}
+
+/**
+ * 턴 제한 시간이 지났을 때 대신 하는 행동: 주사위는 굴리고, 선택은 건너뛰고,
+ * 빚은 봇처럼 매각, 통행료 방어 카드는 사용, 카드 대상은 봇처럼 고름
+ */
 export function timeoutAction(s: GameState): Action {
   switch (s.phase.kind) {
     case 'awaitRoll':
       return { type: 'ROLL' };
     case 'awaitSell':
+    case 'awaitCardTarget':
       return botAction(s);
+    case 'awaitShield':
+      return { type: 'USE_CARD' };
     default:
       return { type: 'SKIP' };
   }
