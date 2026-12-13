@@ -81,6 +81,10 @@ export interface GameConfig {
   };
   /** 턴 제한 시간(초). null이면 없음 */
   turnTimeLimitSec: number | null;
+  /** 주사위 조절(꾹 눌러 게이지 + 홀/짝) 허용 */
+  diceControl: boolean;
+  /** 게이지가 먹힐 확률 (노린 합 ±1) */
+  diceControlAccuracy: number;
   minPlayers: number;
   maxPlayers: number;
 }
@@ -138,6 +142,8 @@ export const DEFAULT_CONFIG: GameConfig = {
     maxHeld: 1,
   },
   turnTimeLimitSec: 30,
+  diceControl: true,
+  diceControlAccuracy: 0.6,
   minPlayers: 2,
   maxPlayers: 4,
 };

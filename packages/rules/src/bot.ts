@@ -31,7 +31,9 @@ export function botAction(s: GameState): Action {
   const ph = s.phase;
   switch (ph.kind) {
     case 'awaitRoll':
-      return p.islandTurns > 0 && p.cards.includes('islandEscape') ? { type: 'USE_CARD' } : { type: 'ROLL' };
+      if (p.islandTurns > 0 && p.cards.includes('islandEscape')) return { type: 'USE_CARD' };
+      // 더블 두 번 뒤엔 홀수를 골라 세 번째 더블(무인도)을 피함
+      return s.config.diceControl && p.doublesInRow >= 2 ? { type: 'ROLL', parity: 'odd' } : { type: 'ROLL' };
 
     case 'awaitShield':
       // 작은 통행료에는 아껴 둔다

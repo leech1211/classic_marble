@@ -5,6 +5,7 @@ import { WORLD_MAP, isOwnable, type Tile } from './board';
 import { DEFAULT_CONFIG, olympicMultiplier, scaled, type CardId, type GameConfig } from './config';
 import { CARDS, CARD_IDS } from './cards';
 import { nextRandom } from './rng';
+import { controlledDice, type Parity } from './dice';
 import {
   LEVEL_NAMES,
   RuleError,
@@ -212,7 +213,9 @@ function handle(c: Ctx, a: Action): void {
   switch (a.type) {
     case 'ROLL': {
       if (ph.kind !== 'awaitRoll') fail('지금은 주사위를 굴릴 수 없습니다');
-      return roll(c);
+      if (a.power !== undefined && !(typeof a.power === 'number' && a.power >= 0 && a.power <= 1)) fail('게이지 값이 잘못되었습니다');
+      if (a.parity !== undefined && a.parity !== 'odd' && a.parity !== 'even') fail('홀/짝 값이 잘못되었습니다');
+      return roll(c, s.config.diceControl ? a : {});
     }
 
     case 'ESCAPE_ISLAND': {
@@ -383,19 +386,22 @@ function rand(c: Ctx): number {
   return v;
 }
 
-function rollDice(c: Ctx): [number, number] {
+function rollDice(c: Ctx, ctl: { power?: number; parity?: Parity } = {}): [number, number] {
   if (c.opts.dice) {
     const d = c.opts.dice;
     c.opts = { ...c.opts, dice: undefined }; // 한 번만 사용
     return d;
   }
+  if (ctl.power !== undefined || ctl.parity) {
+    return controlledDice(() => rand(c), ctl.power, ctl.parity, c.s.config.diceControlAccuracy);
+  }
   return [1 + Math.floor(rand(c) * 6), 1 + Math.floor(rand(c) * 6)];
 }
 
-function roll(c: Ctx): void {
+function roll(c: Ctx, ctl: { power?: number; parity?: Parity } = {}): void {
   const { s } = c;
   const p = currentPlayer(s);
-  const dice = rollDice(c);
+  const dice = rollDice(c, ctl);
   const double = dice[0] === dice[1];
   c.ev.push({ type: 'dice', player: p.id, dice, double });
 

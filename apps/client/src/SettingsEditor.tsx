@@ -102,6 +102,7 @@ export function SettingsEditor({ value: s, onChange, showTimer }: Props) {
       {row('화폐 배율', seg(O.moneyScale, s.moneyScale, (v) => `×${v}`, (v) => set({ moneyScale: v })))}
       {showTimer &&
         row('턴 시간', seg(O.turnTimeLimitSec, s.turnTimeLimitSec, (v) => (v === null ? '없음' : `${v}초`), (v) => set({ turnTimeLimitSec: v })))}
+      {toggle('🎯 주사위 조절 (꾹 눌러 게이지 · 홀/짝)', s.diceControl ?? true, (v) => set({ diceControl: v }))}
 
       <details>
         <summary>

@@ -13,6 +13,8 @@ export interface RoomSettings {
   takeoverMultiplier: number;
   sellRatio: number;
   landmarkNeedsRevisit: boolean;
+  /** 주사위 조절 (꾹 눌러 게이지 + 홀/짝) */
+  diceControl: boolean;
   win: GameConfig['win'];
   deck: Record<CardId, number>;
 }
@@ -44,6 +46,7 @@ export function defaultSettings(): RoomSettings {
     takeoverMultiplier: c.takeoverMultiplier,
     sellRatio: c.sellRatio,
     landmarkNeedsRevisit: c.landmarkNeedsRevisit,
+    diceControl: c.diceControl,
     win: { ...c.win },
     deck: { ...c.deck },
   };
@@ -70,6 +73,7 @@ export function sanitizeSettings(raw: unknown, base: RoomSettings = defaultSetti
     takeoverMultiplier: pick(o.takeoverMultiplier, r.takeoverMultiplier, base.takeoverMultiplier),
     sellRatio: pick(o.sellRatio, r.sellRatio, base.sellRatio),
     landmarkNeedsRevisit: bool(r.landmarkNeedsRevisit, base.landmarkNeedsRevisit),
+    diceControl: bool(r.diceControl, base.diceControl ?? true),
     win: {
       lineMonopoly: bool(w.lineMonopoly, base.win.lineMonopoly),
       lineIncludesTourist: bool(w.lineIncludesTourist, base.win.lineIncludesTourist),
@@ -83,7 +87,8 @@ export function sanitizeSettings(raw: unknown, base: RoomSettings = defaultSetti
 }
 
 export function settingsToConfig(st: RoomSettings): GameConfig {
-  return { ...DEFAULT_CONFIG, ...st, win: { ...st.win }, deck: { ...st.deck } };
+  // 예전에 저장한 설정(주사위 조절 항목 없음)은 켬으로
+  return { ...DEFAULT_CONFIG, ...st, diceControl: st.diceControl ?? DEFAULT_CONFIG.diceControl, win: { ...st.win }, deck: { ...st.deck } };
 }
 
 export interface Preset {

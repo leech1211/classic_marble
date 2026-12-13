@@ -75,7 +75,8 @@ export interface GameState {
 }
 
 export type Action =
-  | { type: 'ROLL' }
+  /** power: 게이지 0~1, parity: 홀/짝 (설정에서 주사위 조절을 켰을 때만 반영) */
+  | { type: 'ROLL'; power?: number; parity?: 'odd' | 'even' }
   | { type: 'ESCAPE_ISLAND' }
   | { type: 'TRAVEL'; tile: number }
   | { type: 'BUY'; level: Level }
