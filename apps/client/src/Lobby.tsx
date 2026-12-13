@@ -17,7 +17,7 @@ const TURN_OPTIONS: (number | null)[] = [10, 15, 20, 30, 45, 60, null];
 const SCALE_OPTIONS = [0.5, 1, 2, 3, 5];
 
 // 한 화면 핫시트 로비. 자세한 방 설정 화면은 P4.
-export function Lobby({ onStart }: { onStart: (r: LobbyResult) => void }) {
+export function Lobby({ onStart, onBack }: { onStart: (r: LobbyResult) => void; onBack: () => void }) {
   const [seats, setSeats] = useState<LobbySeat[]>([
     { name: '플레이어1', bot: false },
     { name: '봇2', bot: true },
@@ -93,6 +93,7 @@ export function Lobby({ onStart }: { onStart: (r: LobbyResult) => void }) {
       >
         게임 시작
       </button>
+      <button className="ghost small" onClick={onBack}>← 처음으로</button>
     </section>
   );
 }

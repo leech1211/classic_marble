@@ -199,3 +199,26 @@ button:disabled { cursor: default; }
   gap: 2px;
 }
 .log__turn { margin-top: 6px; font-weight: 700; opacity: 0.6; }
+
+/* ── 온라인 ── */
+.lobby > button:not(.primary):not(.ghost) {
+  border: 0; border-radius: 10px; padding: 10px 14px; background: #fff;
+  box-shadow: 0 1px 0 #0002, inset 0 0 0 1px #0001;
+}
+.field { display: grid; gap: 4px; font-size: 0.9em; }
+.field input, .join input {
+  padding: 10px 12px; border-radius: 8px; border: 1px solid #0002; font: inherit; min-width: 0;
+}
+.join { display: flex; gap: 6px; }
+.join input { flex: 1; letter-spacing: 0.2em; text-transform: uppercase; }
+.join button { border: 0; border-radius: 10px; padding: 0 16px; background: #fff; box-shadow: inset 0 0 0 1px #0002; }
+.code { margin: -10px 0 0; text-align: center; font-size: 2.4em; font-weight: 800; letter-spacing: 0.15em; }
+.seat__name { flex: 1; }
+.seat__name small { opacity: 0.6; }
+.seat--empty { opacity: 0.4; padding-left: 20px; font-size: 0.9em; }
+.lobby .error { text-align: center; }
+.room-tag { margin: 0; font-size: 0.85em; opacity: 0.7; }
+.timer { font-weight: 700; color: #555; }
+.timer--low { color: #d33; }
+.seg button:disabled { opacity: 1; cursor: default; }
+.seg button:disabled:not(.on) { opacity: 0.5; }

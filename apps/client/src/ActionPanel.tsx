@@ -15,14 +15,14 @@ import {
 
 interface Props {
   state: GameState;
-  busy: boolean;
-  isBotTurn: boolean;
+  canAct: boolean;
+  waitingText: string | null;
   act: (a: Action) => void;
-  onExit: () => void;
+  gameOverAction: { label: string; onClick: () => void } | null;
 }
 
 /** 지금 단계에서 할 수 있는 행동 버튼. 칸 고르기는 보드 클릭으로 (GameScreen이 처리) */
-export function ActionPanel({ state, busy, isBotTurn, act, onExit }: Props) {
+export function ActionPanel({ state, canAct, waitingText, act, gameOverAction }: Props) {
   const s = state;
   const p = currentPlayer(s);
   const ph = s.phase;
@@ -37,13 +37,12 @@ export function ActionPanel({ state, busy, isBotTurn, act, onExit }: Props) {
       <div className="panel">
         <p className="panel__title">🏆 {winner ? `${winner.name} 승리!` : '무승부'}</p>
         <p className="panel__sub">{WIN_REASON_NAMES[ph.reason]}</p>
-        <button className="primary" onClick={onExit}>새 게임</button>
+        {gameOverAction && <button className="primary" onClick={gameOverAction.onClick}>{gameOverAction.label}</button>}
       </div>
     );
   }
 
-  if (busy) return <div className="panel"><p className="panel__sub">…</p></div>;
-  if (isBotTurn) return <div className="panel"><p className="panel__sub">{p.name} 생각 중…</p></div>;
+  if (!canAct) return <div className="panel"><p className="panel__sub">{waitingText ?? '…'}</p></div>;
 
   switch (ph.kind) {
     case 'awaitRoll': {
